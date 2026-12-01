@@ -103,10 +103,31 @@
   add('كيمياء: الأحماض والقواعد', 'kw', 'الحاصل الأيوني للماء', 'H * OH = 1e-14', { H: ['[H⁺]', 'none'], OH: ['[OH⁻]', 'none'] }, '');
   add('كيمياء: الأحماض والقواعد', 'yield', 'نسبة الناتج المئوية', 'Y = actual / theo * 100', { Y: ['نسبة الناتج %', 'none'], actual: ['الناتج الفعلي', 'mass'], theo: ['الناتج النظري', 'mass'] }, '');
 
+  // الهندسة
+  add('هندسة: الأشكال المستوية', 'g_circ_a', 'مساحة الدائرة', 'A = pi * r^2', { A: ['المساحة', 'area'], r: ['نصف القطر', 'length', { pos: 1 }] }, 'لو معاك القطر، نص القطر = القطر ÷ 2.');
+  add('هندسة: الأشكال المستوية', 'g_circ_p', 'محيط الدائرة', 'P = 2 * pi * r', { P: ['المحيط', 'length'], r: ['نصف القطر', 'length'] }, '');
+  add('هندسة: الأشكال المستوية', 'g_rect', 'مساحة المستطيل', 'A = L * W', { A: ['المساحة', 'area'], L: ['الطول', 'length'], W: ['العرض', 'length'] }, '');
+  add('هندسة: الأشكال المستوية', 'g_rect_p', 'محيط المستطيل', 'P = 2 * (L + W)', { P: ['المحيط', 'length'], L: ['الطول', 'length'], W: ['العرض', 'length'] }, '');
+  add('هندسة: الأشكال المستوية', 'g_tri', 'مساحة المثلث', 'A = 0.5 * b * h', { A: ['المساحة', 'area'], b: ['القاعدة', 'length'], h: ['الارتفاع', 'length'] }, 'الارتفاع لازم يكون عمودي على القاعدة.');
+  add('هندسة: الأشكال المستوية', 'g_tri2', 'مساحة المثلث بضلعين وزاوية', 'A = 0.5 * a * b * sin(th)', { A: ['المساحة', 'area'], a: ['الضلع الأول', 'length'], b: ['الضلع التاني', 'length'], th: ['الزاوية المحصورة بينهم', 'angle'] }, '');
+  add('هندسة: الأشكال المستوية', 'g_trap', 'مساحة شبه المنحرف', 'A = 0.5 * (a + b) * h', { A: ['المساحة', 'area'], a: ['القاعدة الكبيرة', 'length'], b: ['القاعدة الصغيرة', 'length'], h: ['الارتفاع', 'length'] }, '');
+  add('هندسة: الأشكال المستوية', 'g_rhombus', 'مساحة المعين', 'A = 0.5 * d1 * d2', { A: ['المساحة', 'area'], d1: ['القطر الأول', 'length'], d2: ['القطر التاني', 'length'] }, '');
+  add('هندسة: الأشكال المستوية', 'g_sector', 'مساحة القطاع الدائري', 'A = th / 360 * pi * r^2 * 180 / 180', { A: ['المساحة', 'area'], th: ['زاوية القطاع (بالدرجات)', 'none'], r: ['نصف القطر', 'length', { pos: 1 }] }, 'طول القوس = (θ/360) × 2πr.');
+  add('هندسة: المثلثات', 'g_pyth', 'نظرية فيثاغورس', 'c^2 = a^2 + b^2', { c: ['الوتر', 'length', { pos: 1 }], a: ['الضلع الأول', 'length', { pos: 1 }], b: ['الضلع التاني', 'length', { pos: 1 }] }, 'الوتر هو أطول ضلع وبيقابل الزاوية القائمة. ثلاثيات مشهورة: 3،4،5 و 5،12،13.');
+  add('هندسة: المثلثات', 'g_cos', 'قانون جيب التمام', 'c^2 = a^2 + b^2 - 2 * a * b * cos(th)', { c: ['الضلع المقابل للزاوية', 'length', { pos: 1 }], a: ['الضلع الأول', 'length', { pos: 1 }], b: ['الضلع التاني', 'length', { pos: 1 }], th: ['الزاوية المحصورة', 'angle'] }, 'استخدمه لما يكون معاك ضلعين والزاوية اللي بينهم، أو التلات أضلاع.');
+  add('هندسة: المثلثات', 'g_sin', 'قانون الجيوب', 'a / sin(A1) = b / sin(B1)', { a: ['الضلع a', 'length'], A1: ['الزاوية المقابلة لـ a', 'angle'], b: ['الضلع b', 'length'], B1: ['الزاوية المقابلة لـ b', 'angle'] }, 'كل ضلع على جيب الزاوية المقابلة ليه = نفس النسبة.');
+  add('هندسة: المجسمات', 'g_cube', 'حجم متوازي المستطيلات', 'V = L * W * h', { V: ['الحجم', 'volume'], L: ['الطول', 'length'], W: ['العرض', 'length'], h: ['الارتفاع', 'length'] }, 'المكعب: كل الأبعاد متساوية فالحجم = ل³.');
+  add('هندسة: المجسمات', 'g_cyl', 'حجم الأسطوانة', 'V = pi * r^2 * h', { V: ['الحجم', 'volume'], r: ['نصف القطر', 'length', { pos: 1 }], h: ['الارتفاع', 'length'] }, '');
+  add('هندسة: المجسمات', 'g_cyl_s', 'المساحة الكلية للأسطوانة', 'A = 2 * pi * r * (r + h)', { A: ['المساحة الكلية', 'area'], r: ['نصف القطر', 'length', { pos: 1 }], h: ['الارتفاع', 'length'] }, 'المساحة الجانبية = 2πrh.');
+  add('هندسة: المجسمات', 'g_sph', 'حجم الكرة', 'V = 4 / 3 * pi * r^3', { V: ['الحجم', 'volume'], r: ['نصف القطر', 'length'] }, '');
+  add('هندسة: المجسمات', 'g_sph_s', 'مساحة سطح الكرة', 'A = 4 * pi * r^2', { A: ['المساحة', 'area'], r: ['نصف القطر', 'length', { pos: 1 }] }, '');
+  add('هندسة: المجسمات', 'g_cone', 'حجم المخروط', 'V = 1 / 3 * pi * r^2 * h', { V: ['الحجم', 'volume'], r: ['نصف القطر', 'length', { pos: 1 }], h: ['الارتفاع', 'length'] }, 'حجم المخروط = تلت حجم الأسطوانة اللي ليها نفس القاعدة والارتفاع.');
+  add('هندسة: المجسمات', 'g_pyr', 'حجم الهرم', 'V = 1 / 3 * Ab * h', { V: ['الحجم', 'volume'], Ab: ['مساحة القاعدة', 'area'], h: ['الارتفاع', 'length'] }, '');
+
   const Phys = { formulas: F, units: U, SI, unitAr };
   Phys.cats = [...new Set(F.map(f => f.cat))];
   Phys.get = (id) => F.find(f => f.id === id);
-  const VTEX = { lam: '\\lambda', rho: '\\rho', mu: '\\mu', th: '\\theta', th1: '\\theta_1', th2: '\\theta_2', tau: '\\tau', eta: '\\eta', alpha: '\\alpha', dT: '\\Delta T', dL: '\\Delta L', Cap: 'C', Ce: '°C', Fh: '°F', Np: 'N', Cm: 'C', KE: 'KE', PE: 'PE' };
+  const VTEX = { A1: '\\hat{A}', B1: '\\hat{B}', Ab: 'A_b', lam: '\\lambda', rho: '\\rho', mu: '\\mu', th: '\\theta', th1: '\\theta_1', th2: '\\theta_2', tau: '\\tau', eta: '\\eta', alpha: '\\alpha', dT: '\\Delta T', dL: '\\Delta L', Cap: 'C', Ce: '°C', Fh: '°F', Np: 'N', Cm: 'C', KE: 'KE', PE: 'PE' };
   const vt = (s) => VTEX[s] || s.replace(/^([A-Za-z]+)(\d)$/, '$1_$2');
   Phys.vt = vt;
   const texEq = (s) => s.split('=').map(x => T(math.parse(x))).join(' = ').replace(/\\mathrm\{([A-Za-z]+\d?)\}|\b(lam|rho|mu|th1|th2|th|tau|eta|alpha|dT|dL|Cap|Ce|Fh|Np|Cm)\b/g, (m0, a, b) => vt(a || b));
@@ -230,6 +251,12 @@
     if (uspec[1] === 'angle') { shown = value * 180 / Math.PI; unit = 'deg'; }
     steps.push({ t: 'الناتج:', m: vt(unknown) + ' = ' + fmtSciTex(shown) + '\\ ' + unitTex(unit) });
     const answer = [vt(unknown) + ' = ' + fmtSciTex(shown) + '\\ ' + unitTex(unit)];
+    // نعرض الناتج كمان بنفس وحدات المعطيات (سم مثلاً)
+    if (uspec[1] !== 'angle' && uspec[1] !== 'none') {
+      let pref = (given.find(g => g[1][1] === uspec[1] && g[3] && g[3] !== SI[uspec[1]]) || [])[3];
+      if (!pref) { const lu = (given.find(g => g[1][1] === 'length' && g[3] && g[3] !== 'm') || [])[3]; if (lu) pref = uspec[1] === 'length' ? lu : uspec[1] === 'area' ? lu + '^2' : uspec[1] === 'volume' ? lu + '^3' : null; }
+      if (pref) { try { const pv = math.unit(value, SI[uspec[1]]).toNumber(pref); answer.unshift(vt(unknown) + ' = ' + fmtSciTex(pv) + '\\ ' + unitTex(pref)); steps.push({ t: 'وبنفس وحدات المعطيات:', m: vt(unknown) + ' = ' + fmtSciTex(pv) + '\\ ' + unitTex(pref) }); } catch (e) { /* */ } }
+    }
     // تحويلات مفيدة
     const alts = (U[uspec[1]] || []).slice(1, 4).filter(Boolean);
     const altRows = [];
@@ -243,7 +270,8 @@
       const lv = math.evaluate(l, sc), rv = math.evaluate(r, sc);
       methods.push({ name: 'التحقق', steps: [{ t: 'نعوّض بالناتج في القانون الأصلي ونتأكد إن الطرفين متساويين:', m: fmtSciTex(lv) + ' \\approx ' + fmtSciTex(rv) + '\\ \\checkmark' }] });
     } catch (e) { /* */ }
-    return { ok: true, kind: 'physics', kindAr: f.cat.startsWith('كيمياء') ? 'كيمياء' : 'فيزياء — ' + f.cat, subject: f.cat.startsWith('كيمياء') ? 'chem' : 'physics',
+    const geo = f.cat.startsWith('هندسة');
+    return { ok: true, kind: 'physics', kindAr: f.cat.startsWith('كيمياء') ? 'كيمياء' : geo ? f.cat.replace(':', ' —') : 'فيزياء — ' + f.cat, subject: f.cat.startsWith('كيمياء') ? 'chem' : geo ? 'math' : 'physics',
       title: f.name, inputTex: Phys.texEq(f.eq), answer, methods,
       tips: [f.tip, 'اكتب المعطيات والمطلوب الأول، وحوّل كل الوحدات لـ SI قبل ما تعوّض.', 'راجع الوحدة النهائية: لو طلعت غريبة يبقى في غلطة في التعويض.', 'قدّر الناتج بعقلك: هل منطقي إن سرعة عربية تطلع 5000 m/s؟'].filter(Boolean),
       similar: [], formulaId: id };

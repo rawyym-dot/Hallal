@@ -1,7 +1,7 @@
 /* حلّال — الواجهة */
 (function () {
   'use strict';
-  const VERSION = '1.1.0';
+  const VERSION = '1.2.0';
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const APP = $('#app');
@@ -80,7 +80,7 @@
     const r = v(el, params || {});
     if (typeof r === 'function') cleanup = r;
     $$('[data-back]', el).forEach(b => b.onclick = () => { if (history.state && history.length > 1) history.back(); else go('home', {}, true); });
-    const tab = { home: 'home', history: 'history', tools: 'tools', settings: 'settings' }[name] || (['math', 'physics', 'chem', 'graph', 'input', 'solution', 'draw', 'review', 'crop', 'formula', 'physcat', 'ptable'].includes(name) ? 'home' : 'tools');
+    const tab = { home: 'home', history: 'history', tools: 'tools', settings: 'settings' }[name] || (['math', 'physics', 'chem', 'graph', 'input', 'solution', 'draw', 'review', 'crop', 'formula', 'physcat', 'ptable', 'circuit'].includes(name) ? 'home' : 'tools');
     $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.go === tab));
     $('#nav').classList.toggle('hidden', name === 'camera' || name === 'crop');
     window.scrollTo(0, 0);
@@ -105,7 +105,7 @@
       </div>
       <div class="sec"><h2>اختار المادة</h2><div class="list">
         <button class="item" data-go="math"><span class="ico m ltr" style="font-size:20px">∫</span><span class="tx"><span class="tt">الرياضيات</span><span class="ts">معادلات · تفاضل وتكامل · نهايات · مصفوفات · إحصاء</span></span>${IC.chev}</button>
-        <button class="item" data-go="physics"><span class="ico p ltr">F=ma</span><span class="tx"><span class="tt">الفيزياء</span><span class="ts">${Phys.formulas.filter(f => !f.cat.startsWith('كيمياء')).length} قانون بالوحدات · حركة · كهربية · موجات</span></span>${IC.chev}</button>
+        <button class="item" data-go="physics"><span class="ico p ltr">F=ma</span><span class="tx"><span class="tt">الفيزياء</span><span class="ts">${Phys.formulas.filter(f => !f.cat.startsWith('كيمياء') && !f.cat.startsWith('هندسة')).length} قانون بالوحدات · حركة · كهربية · موجات</span></span>${IC.chev}</button>
         <button class="item" data-go="chem"><span class="ico c ltr" style="font-size:13px">H₂O</span><span class="tx"><span class="tt">الكيمياء</span><span class="ts">وزن المعادلات · الكتلة المولية · الجدول الدوري</span></span>${IC.chev}</button>
         <button class="item" data-go="graph"><span class="ico g">${IC.graph}</span><span class="tx"><span class="tt">الرسوم البيانية</span><span class="ts">ارسم أي دالة وشوف الأصفار ونقط التقاطع</span></span>${IC.chev}</button>
       </div></div>
@@ -127,7 +127,7 @@
     return `<button class="item" data-h="${esc(h.id)}"><span class="ico ${sub[0]} ltr">${sub[1]}</span><span class="tx"><span class="tt ltr" style="text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(h.title || h.raw)}</span><span class="ts">${esc(h.kindAr || '')} · ${timeAgo(h.ts)}</span></span>${h.fav ? IC.starOn : IC.chev}</button>`;
   }
   function bindHist(el) {
-    $$('[data-h]', el).forEach(b => b.onclick = () => { const h = history_.find(x => x.id === b.dataset.h); if (!h) return; if (h.phys) go('solution', { phys: h.phys }); else go('solution', { input: h.raw }); });
+    $$('[data-h]', el).forEach(b => b.onclick = () => { const h = history_.find(x => x.id === b.dataset.h); if (!h) return; if (h.phys) go('solution', { phys: h.phys }); else if (h.circuit) go('solution', { circuit: h.circuit }); else go('solution', { input: h.raw }); });
   }
   function timeAgo(ts) {
     const s = (Date.now() - ts) / 1000;
@@ -171,6 +171,7 @@
   }
 
   let plots = [];
+  let cirRef = [];
   /** يعزل الأجزاء اللاتينية/الرياضية جوّه النص العربي عشان الترتيب مايتلخبطش */
   function bidi(t) {
     return esc(t).replace(/([A-Za-z0-9(\[|√∆Δπ−\-+][A-Za-z0-9\s+\-−*/^=().,²³⁴⁵⁶⁷⁸⁹⁰¹√±ΔπθλρΩ<>≤≥′'×÷|&;\[\]]*[A-Za-z0-9)²³⁴⁰¹′\]|])/g, (m) => /[A-Za-z0-9]/.test(m) && /[^0-9\s]/.test(m.trim()) ? '<bdi dir="ltr">' + m + '</bdi>' : m);
@@ -181,6 +182,7 @@
     if (st.m) inner += '<div class="m ltr">' + km(st.m, false) + '</div>';
     if (st.table) inner += '<div class="tbwrap"><table class="tb">' + (st.table.head && st.table.head.some(Boolean) ? '<tr>' + st.table.head.map(hh => '<th>' + esc(hh) + '</th>').join('') + '</tr>' : '') + st.table.rows.map(r => '<tr>' + r.map(c => '<td>' + bidi(c) + '</td>').join('') + '</tr>').join('') + '</table></div>';
     if (st.graph) { gref.push(st.graph); inner += '<canvas class="mini" data-g="' + (gref.length - 1) + '"></canvas>'; }
+    if (st.circuit) { cirRef.push(st.circuit); inner += '<canvas class="mini" style="height:260px" data-cir="' + (cirRef.length - 1) + '"></canvas>'; }
     if (!inner) return '';
     return '<div class="step">' + (i != null ? '<span class="num">' + (i + 1) + '</span>' : '') + '<div class="body">' + inner + '</div></div>';
   }
@@ -195,18 +197,21 @@
   }
 
   views.solution = (el, p) => {
+    cirRef = [];
     let res;
     if (p.phys) res = Phys.solve(p.phys.id, p.phys.u, p.phys.vals);
     else if (p.element) res = Chem.elementInfo(p.element);
+    else if (p.circuit) res = HallalCircuit.solve(p.circuit);
     else res = Solver.solve(p.input);
     const raw = p.input || '';
     if (res && res.openGraph) { go('graph', { fns: res.openGraph }, true); return; }
     const gref = [];
     let fav = false;
     if (res && res.ok) {
-      const entry = p.phys ? { raw: res.title, title: res.title, phys: p.phys, kindAr: res.kindAr, subject: res.subject } : p.element ? null : { raw, kindAr: res.kindAr, subject: res.subject };
+      const entry = p.phys ? { raw: res.title, title: res.title, phys: p.phys, kindAr: res.kindAr, subject: res.subject } : p.circuit ? { raw: 'circuit:' + JSON.stringify(p.circuit), title: res.title, circuit: p.circuit, kindAr: res.kindAr, subject: 'physics' } : p.element ? null : { raw, kindAr: res.kindAr, subject: res.subject };
       if (entry && !p.fromHist) { addHistory(entry); }
-      const h = history_.find(x => (p.phys ? JSON.stringify(x.phys) === JSON.stringify(p.phys) : x.raw === raw)); fav = !!(h && h.fav);
+      const key = p.circuit ? 'circuit:' + JSON.stringify(p.circuit) : raw;
+      const h = history_.find(x => (p.phys ? JSON.stringify(x.phys) === JSON.stringify(p.phys) : x.raw === key)); fav = !!(h && h.fav);
     }
     const head = top('الحل', res && res.ok && !p.element ? '<button class="iconbtn" id="s-fav" aria-label="مفضلة">' + (fav ? IC.starOn : IC.star) + '</button>' : '');
     if (!res || !res.ok) {
@@ -215,7 +220,7 @@
         '<div class="subh">جرّب:</div><div class="list">' +
         ['اتأكد من علامة الضرب بين القوسين: 2(x+1) أو (x+1)(x-2)', 'الأسس بـ ^ : x^2', 'الكسور بين أقواس: (x+1)/(x-2)', 'المشتقة: اكتب "مشتقة" قبل الدالة، والتكامل: ∫ … dx'].map(t => '<div class="item"><span class="tx"><span class="ts" style="white-space:normal">' + esc(t) + '</span></span></div>').join('') +
         '</div><div style="height:12px"></div><button class="primary" id="s-edit">' + IC.edit + ' عدّل المسألة</button></div>';
-      $('#s-edit', el).onclick = () => go('input', { text: raw });
+      $('#s-edit', el).onclick = () => p.circuit ? go('circuit', { c: p.circuit }) : go('input', { text: raw });
       return;
     }
     let mi = 0;
@@ -244,6 +249,7 @@
       let k = 0;
       box.innerHTML = methods[mi].steps.map(s => { const h = stepHTML(s, (s.t || s.m) && !s.graph ? k : null, g2); if ((s.t || s.m) && !s.graph) k++; return h; }).join('');
       mountPlots(box, g2);
+      $$('canvas[data-cir]', box).forEach(cv => drawCircuit(cv, cirRef[Number(cv.dataset.cir)]));
     };
     $$('#s-mt .mtab', el).forEach(b => b.onclick = () => { mi = Number(b.dataset.i); $$('#s-mt .mtab', el).forEach(x => x.classList.toggle('on', x === b)); drawMethod(); });
     drawMethod();
@@ -258,13 +264,15 @@
     $$('[data-sim]', el).forEach(b => b.onclick = () => solveAndShow(b.dataset.sim));
     const favB = $('#s-fav', el);
     if (favB) favB.onclick = () => {
-      const h = history_.find(x => (p.phys ? JSON.stringify(x.phys) === JSON.stringify(p.phys) : x.raw === raw));
+      const key = p.circuit ? 'circuit:' + JSON.stringify(p.circuit) : raw;
+      const h = history_.find(x => (p.phys ? JSON.stringify(x.phys) === JSON.stringify(p.phys) : x.raw === key));
       if (!h) return; h.fav = !h.fav; save(KEYS.history, history_); favB.innerHTML = h.fav ? IC.starOn : IC.star; toast(h.fav ? 'اتضافت للمفضلة' : 'اتشالت من المفضلة');
     };
     const plain = () => (raw || res.title || '') + '\n' + (res.answer || []).map(texPlain).join('\n') + '\n— حلّال';
     $('#s-copy', el).onclick = async () => { try { await navigator.clipboard.writeText(plain()); toast('اتنسخ ✓'); } catch (e) { toast('النسخ مش متاح هنا'); } };
     $('#s-share', el).onclick = async () => { if (navigator.share) { try { await navigator.share({ title: 'حل من حلّال', text: plain() }); } catch (e) { /* */ } } else { try { await navigator.clipboard.writeText(plain()); toast('اتنسخ، الصقه في أي مكان'); } catch (e) { toast('المشاركة مش متاحة'); } } };
-    $('#s-edit', el).onclick = () => { if (p.phys) go('formula', { id: p.phys.id, u: p.phys.u, vals: p.phys.vals }); else go('input', { text: raw }); };
+    $('#s-edit', el).onclick = () => { if (p.phys) go('formula', { id: p.phys.id, u: p.phys.u, vals: p.phys.vals }); else if (p.circuit) go('circuit', { c: p.circuit }); else go('input', { text: raw }); };
+    $$('canvas[data-cir]', el).forEach(cv => drawCircuit(cv, cirRef[Number(cv.dataset.cir)]));
     if (res.reaction) stoichUI($('#s-stoich', el), res.reaction);
   };
 
@@ -358,22 +366,24 @@
   views.math = (el) => {
     const icons = { 'معادلات': 'x=?', 'متباينات': '<', 'أنظمة معادلات': '{ }', 'أسية ولوغاريتمية': 'log', 'قيمة مطلقة وجذور': '|x|', 'مثلثات': 'sin', 'تفاضل': "f'", 'تكامل': '∫', 'نهايات': 'lim', 'تحليل وتبسيط': '( )( )', 'كسور وعمليات': '½', 'مصفوفات': '[ ]', 'إحصاء': 'x̄', 'دوال ورسم': 'f(x)' };
     el.innerHTML = top('الرياضيات') + '<div class="pad"><div class="list">' + Object.keys(Solver.examples).map(c => `<button class="item" data-c="${esc(c)}"><span class="ico m ltr" style="font-size:14px">${esc(icons[c] || '∑')}</span><span class="tx"><span class="tt">${esc(c)}</span><span class="ts ltr" style="text-align:right">${esc(Solver.examples[c][0])}</span></span>${IC.chev}</button>`).join('') + '</div></div>';
+    $('.list', el).insertAdjacentHTML('beforeend', '<button class="item" id="m-geo"><span class="ico m">△</span><span class="tx"><span class="tt">الهندسة والأشكال</span><span class="ts">مساحات · محيطات · أحجام · فيثاغورس · قانون الجيوب وجيب التمام</span></span>' + IC.chev + '</button>');
+    $('#m-geo', el).onclick = () => go('physics', { geo: 1 });
     $$('[data-c]', el).forEach(b => b.onclick = () => b.dataset.c === 'دوال ورسم' ? go('graph') : go('input', { mcat: b.dataset.c, text: '' }));
   };
   views.physics = (el, p) => {
-    const chem = !!p.chem;
-    const cats = Phys.cats.filter(c => c.startsWith('كيمياء') === chem);
-    el.innerHTML = top(chem ? 'قوانين الكيمياء' : 'الفيزياء') + '<div class="pad">' +
-      (chem ? '' : '<div class="card" style="font-size:14px;color:var(--ink2)">اختار القانون، حدد المطلوب، واكتب المعطيات بأي وحدة — التطبيق بيحوّل الوحدات ويوريك الحل خطوة بخطوة.</div>') +
-      '<div class="list">' + cats.map(c => { const fs = Phys.formulas.filter(f => f.cat === c); return `<button class="item" data-c="${esc(c)}"><span class="ico ${chem ? 'c' : 'p'}">${fs.length}</span><span class="tx"><span class="tt">${esc(c.replace('كيمياء: ', ''))}</span><span class="ts">${esc(fs.map(f => f.name).join(' · '))}</span></span>${IC.chev}</button>`; }).join('') +
-      (chem ? '' : '<button class="item" data-go="units"><span class="ico p">⇄</span><span class="tx"><span class="tt">تحويل الوحدات</span><span class="ts">km/h ↔ m/s · atm ↔ Pa · J ↔ cal …</span></span>' + IC.chev + '</button><button class="item" data-go="constants"><span class="ico p">c</span><span class="tx"><span class="tt">الثوابت الفيزيائية</span><span class="ts">سرعة الضوء · ثابت بلانك · أفوجادرو …</span></span>' + IC.chev + '</button>') +
+    const chem = !!p.chem, geo = !!p.geo;
+    const cats = Phys.cats.filter(c => geo ? c.startsWith('هندسة') : (c.startsWith('كيمياء') === chem && !c.startsWith('هندسة')));
+    el.innerHTML = top(geo ? 'الهندسة والأشكال' : chem ? 'قوانين الكيمياء' : 'الفيزياء') + '<div class="pad">' +
+      (chem || geo ? '' : '<div class="card" style="font-size:14px;color:var(--ink2)">اختار القانون، حدد المطلوب، واكتب المعطيات بأي وحدة — التطبيق بيحوّل الوحدات ويوريك الحل خطوة بخطوة.</div>') +
+      '<div class="list">' + cats.map(c => { const fs = Phys.formulas.filter(f => f.cat === c); return `<button class="item" data-c="${esc(c)}"><span class="ico ${chem ? 'c' : geo ? 'm' : 'p'}">${fs.length}</span><span class="tx"><span class="tt">${esc(c.replace('كيمياء: ', '').replace('هندسة: ', ''))}</span><span class="ts">${esc(fs.map(f => f.name).join(' · '))}</span></span>${IC.chev}</button>`; }).join('') +
+      (chem || geo ? '' : '<button class="item" data-go="circuit"><span class="ico p">Ω</span><span class="tx"><span class="tt">الدوائر الكهربية</span><span class="ts">المقاومة/السعة المكافئة بين أي نقطتين · قنطرة · التيار في كل فرع</span></span>' + IC.chev + '</button><button class="item" data-go="units"><span class="ico p">⇄</span><span class="tx"><span class="tt">تحويل الوحدات</span><span class="ts">km/h ↔ m/s · atm ↔ Pa · J ↔ cal …</span></span>' + IC.chev + '</button><button class="item" data-go="constants"><span class="ico p">c</span><span class="tx"><span class="tt">الثوابت الفيزيائية</span><span class="ts">سرعة الضوء · ثابت بلانك · أفوجادرو …</span></span>' + IC.chev + '</button>') +
       '</div></div>';
     $$('[data-c]', el).forEach(b => b.onclick = () => go('physcat', { cat: b.dataset.c }));
     bindGo(el);
   };
   views.physcat = (el, p) => {
     const fs = Phys.formulas.filter(f => f.cat === p.cat);
-    el.innerHTML = top(p.cat.replace('كيمياء: ', '')) + '<div class="pad"><div class="list">' + fs.map(f => `<button class="item" data-f="${f.id}"><span class="tx"><span class="tt">${esc(f.name)}</span><span class="ts ltr" style="text-align:right">${km(Phys.texEq(f.eq))}</span></span>${IC.chev}</button>`).join('') + '</div></div>';
+    el.innerHTML = top(p.cat.replace('كيمياء: ', '').replace('هندسة: ', '')) + '<div class="pad"><div class="list">' + fs.map(f => `<button class="item" data-f="${f.id}"><span class="tx"><span class="tt">${esc(f.name)}</span><span class="ts ltr" style="text-align:right">${km(Phys.texEq(f.eq))}</span></span>${IC.chev}</button>`).join('') + '</div></div>';
     $$('[data-f]', el).forEach(b => b.onclick = () => go('formula', { id: b.dataset.f }));
   };
   views.formula = (el, p) => {
@@ -440,6 +450,89 @@
       $('#pt-r', el).innerHTML = r.map(x => `<button class="item" data-el="${x.sym}"><span class="ico c ltr">${x.sym}</span><span class="tx"><span class="tt">${esc(x.ar)}</span><span class="ts">العدد الذري ${x.z} · ${x.mass}</span></span>${IC.chev}</button>`).join('');
       $$('#pt-r [data-el]', el).forEach(b => b.onclick = () => go('solution', { element: b.dataset.el }));
     };
+  };
+
+  /* ================= الدوائر الكهربية ================= */
+  function drawCircuit(cv, d) {
+    if (!d) return;
+    const r = cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 3);
+    cv.width = r.width * dpr; cv.height = r.height * dpr;
+    const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); try { ctx.direction = 'ltr'; } catch (e) { /* */ }
+    const W = r.width, H = r.height, css = (v, f) => getComputedStyle(document.documentElement).getPropertyValue(v).trim() || f;
+    const ink = css('--ink', '#111'), ac = css('--ac', '#4338CA'), muted = css('--muted', '#666');
+    ctx.fillStyle = css('--card', '#fff'); ctx.fillRect(0, 0, W, H);
+    const items = d.items.map(e => ({ a: String(e.a).toUpperCase(), b: String(e.b).toUpperCase(), v: e.v, name: e.name }));
+    const A = String(d.from).toUpperCase(), B = String(d.to).toUpperCase();
+    const nodes = [...new Set(items.flatMap(e => [e.a, e.b]))];
+    // مستويات بالبحث من A
+    const lvl = { [A]: 0 }, q = [A];
+    while (q.length) { const n = q.shift(); items.forEach(e => { const o = e.a === n ? e.b : e.b === n ? e.a : null; if (o && lvl[o] == null && o !== B) { lvl[o] = lvl[n] + 1; q.push(o); } }); }
+    nodes.forEach(n => { if (lvl[n] == null && n !== B) lvl[n] = 1; });
+    const maxL = Math.max(1, ...Object.values(lvl)); lvl[B] = maxL + 1;
+    const cols = {}; nodes.forEach(n => (cols[lvl[n]] = cols[lvl[n]] || []).push(n));
+    const pos = {};
+    Object.entries(cols).forEach(([l, ns]) => ns.forEach((n, i) => { pos[n] = [38 + (W - 76) * Number(l) / (maxL + 1), (n === A || n === B) && ns.length === 1 ? H / 2 : 30 + (H - 60) * (i + 0.5) / ns.length]; }));
+    const pairCount = {};
+    ctx.font = '600 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    items.forEach((e, i) => {
+      const key = [e.a, e.b].sort().join('|'); const k = pairCount[key] = (pairCount[key] || 0) + 1;
+      const [x1, y1] = pos[e.a], [x2, y2] = pos[e.b];
+      const off = (k - 1) * 26 * (k % 2 ? 1 : -1);
+      const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
+      const mx = (x1 + x2) / 2 + nx * off, my = (y1 + y2) / 2 + ny * off;
+      ctx.strokeStyle = ink; ctx.lineWidth = 2;
+      // سلك لحد العنصر
+      const ux = dx / L, uy = dy / L, half = Math.min(18, L / 4);
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(mx - ux * half, my - uy * half); ctx.moveTo(mx + ux * half, my + uy * half); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.beginPath();
+      if (d.kind === 'C') {
+        for (const sgn of [-1, 1]) { const cx = mx + ux * 4 * sgn, cy = my + uy * 4 * sgn; ctx.moveTo(cx - nx * 10, cy - ny * 10); ctx.lineTo(cx + nx * 10, cy + ny * 10); }
+        ctx.moveTo(mx - ux * half, my - uy * half); ctx.lineTo(mx - ux * 4, my - uy * 4); ctx.moveTo(mx + ux * 4, my + uy * 4); ctx.lineTo(mx + ux * half, my + uy * half);
+      } else {
+        ctx.moveTo(mx - ux * half, my - uy * half);
+        for (let t = 1; t <= 6; t++) { const s = -half + 2 * half * t / 6, a = (t % 2 ? 7 : -7) * (t === 6 ? 0 : 1); ctx.lineTo(mx + ux * s + nx * a, my + uy * s + ny * a); }
+      }
+      ctx.stroke();
+      ctx.fillStyle = ac; ctx.fillText((e.name || ((d.kind === 'C' ? 'C' : 'R') + (i + 1))) + '=' + e.v, mx + nx * 18, my + ny * 18);
+    });
+    nodes.forEach(n => { const [x, y] = pos[n]; const t = n === A || n === B; ctx.fillStyle = t ? ac : ink; ctx.beginPath(); ctx.arc(x, y, t ? 7 : 4.5, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = t ? ac : muted; ctx.font = '700 13px system-ui, sans-serif'; ctx.fillText(n, x, y - 16); ctx.font = '600 11px system-ui, sans-serif'; });
+  }
+
+  views.circuit = (el, p) => {
+    let c = JSON.parse(JSON.stringify(p.c || { kind: 'R', from: 'A', to: 'B', V: '', items: [{ a: 'A', b: 'C', v: '' }, { a: 'C', b: 'B', v: '' }] }));
+    const draw = () => {
+      const isC = c.kind === 'C', u = isC ? 'µF' : 'Ω';
+      el.innerHTML = top('الدوائر الكهربية') + `<div class="pad">
+        <div class="card" style="font-size:14px;color:var(--ink2)">سمّي كل نقطة (عقدة) في الدائرة بحرف (A، B، C…)، واكتب كل ${isC ? 'مكثف' : 'مقاومة'}: من أنهي نقطة لأنهي نقطة وقيمتها. السلك اللي من غير مقاومة معناه إن النقطتين نفس النقطة، فاديهم نفس الحرف.</div>
+        <div class="seg" style="margin-bottom:12px"><button data-k="R" class="${!isC ? 'on' : ''}">مقاومات</button><button data-k="C" class="${isC ? 'on' : ''}">مكثفات</button></div>
+        <div class="subh" style="margin-top:0">أمثلة جاهزة</div><div class="chips" style="margin-bottom:12px">${HallalCircuit.presets.map((pr, i) => '<button class="chip" style="direction:rtl" data-pr="' + i + '">' + esc(pr.name) + '</button>').join('')}</div>
+        <div class="card"><div class="tbwrap"><table class="tb" style="width:100%" id="cr-t"><tr><th>العنصر</th><th>من</th><th>إلى</th><th>القيمة (${u})</th><th></th></tr>
+        ${c.items.map((it, i) => `<tr><td>${isC ? 'C' : 'R'}${i + 1}</td><td><input data-i="${i}" data-f="a" value="${esc(it.a)}" style="width:44px;height:40px;text-align:center;border:1.5px solid var(--line);border-radius:10px;background:var(--soft);text-transform:uppercase" maxlength="3" aria-label="من"></td><td><input data-i="${i}" data-f="b" value="${esc(it.b)}" style="width:44px;height:40px;text-align:center;border:1.5px solid var(--line);border-radius:10px;background:var(--soft);text-transform:uppercase" maxlength="3" aria-label="إلى"></td><td><input data-i="${i}" data-f="v" value="${esc(it.v)}" inputmode="decimal" style="width:58px;height:40px;text-align:center;border:1.5px solid var(--line);border-radius:10px;background:var(--soft)" aria-label="القيمة"></td><td><button class="iconbtn" style="width:34px;height:34px" data-del="${i}" aria-label="حذف">${IC.x}</button></td></tr>`).join('')}
+        </table></div><button class="secondary" id="cr-add" style="margin-top:10px">${IC.plus} زوّد ${isC ? 'مكثف' : 'مقاومة'}</button></div>
+        <div class="card"><canvas id="cr-c" style="width:100%;height:240px;display:block;border-radius:12px"></canvas></div>
+        <div class="card"><div class="grid2"><div class="field"><label for="cr-f">من النقطة</label><input id="cr-f" value="${esc(c.from)}" style="text-transform:uppercase;text-align:center" maxlength="3"></div><div class="field"><label for="cr-to">إلى النقطة</label><input id="cr-to" value="${esc(c.to)}" style="text-transform:uppercase;text-align:center" maxlength="3"></div></div>
+        <div class="field" style="margin-bottom:0"><label for="cr-v">جهد المصدر بين النقطتين (اختياري، بالفولت) — عشان أحسب ${isC ? 'الشحنة على كل مكثف' : 'التيار في كل مقاومة'}</label><div class="inrow"><input id="cr-v" value="${esc(c.V || '')}" inputmode="decimal" placeholder="مثلاً 12"></div></div></div>
+        <button class="primary" id="cr-go">احسب ${isC ? 'السعة' : 'المقاومة'} المكافئة</button><div style="height:12px"></div></div>`;
+      const sync = () => {
+        $$('#cr-t input', el).forEach(i => { const it = c.items[Number(i.dataset.i)]; it[i.dataset.f] = i.dataset.f === 'v' ? i.value : i.value.toUpperCase(); });
+        c.from = $('#cr-f', el).value.toUpperCase(); c.to = $('#cr-to', el).value.toUpperCase(); c.V = $('#cr-v', el).value;
+        const ok = c.items.filter(it => it.a && it.b && Number(it.v) > 0);
+        drawCircuit($('#cr-c', el), { kind: c.kind, from: c.from || 'A', to: c.to || 'B', items: ok.length ? ok.map((it, i) => Object.assign({ name: (c.kind === 'C' ? 'C' : 'R') + (c.items.indexOf(it) + 1) }, it)) : [] });
+      };
+      $$('input', el).forEach(i => i.oninput = sync);
+      $$('[data-k]', el).forEach(b => b.onclick = () => { sync(); c.kind = b.dataset.k; draw(); });
+      $$('[data-pr]', el).forEach(b => b.onclick = () => { c = JSON.parse(JSON.stringify(HallalCircuit.presets[Number(b.dataset.pr)])); draw(); });
+      $$('[data-del]', el).forEach(b => b.onclick = () => { sync(); c.items.splice(Number(b.dataset.del), 1); if (!c.items.length) c.items.push({ a: '', b: '', v: '' }); draw(); });
+      $('#cr-add', el).onclick = () => { sync(); const last = c.items[c.items.length - 1]; c.items.push({ a: last ? last.b : 'A', b: '', v: '' }); draw(); const ins = $$('#cr-t input[data-f="b"]', el); ins[ins.length - 1].focus(); };
+      $('#cr-go', el).onclick = () => {
+        sync();
+        const items = c.items.map(it => ({ a: it.a, b: it.b, v: Number(String(it.v).replace(',', '.')) })).filter(it => it.a && it.b && it.v > 0);
+        if (!items.length) return toast('اكتب العناصر الأول');
+        go('solution', { circuit: { kind: c.kind, from: c.from, to: c.to, V: c.V ? Number(String(c.V).replace(',', '.')) : null, items: items.map((it, i) => Object.assign({ name: (c.kind === 'C' ? 'C' : 'R') + (i + 1) }, it)) } });
+      };
+      setTimeout(sync, 30);
+    };
+    draw();
   };
 
   /* ================= الرسم البياني ================= */
@@ -664,7 +757,7 @@
   /* ================= الأدوات ================= */
   views.tools = (el) => {
     el.innerHTML = '<div class="top"><h1 style="padding-inline-start:6px">الأدوات</h1></div><div class="pad"><div class="list">' + [
-      ['units', 'p', '⇄', 'تحويل الوحدات', 'طول · كتلة · سرعة · ضغط · طاقة · حرارة'], ['constants', 'p', 'c', 'الثوابت الفيزيائية والكيميائية', 'سرعة الضوء · بلانك · أفوجادرو'], ['ptable', 'c', 'Fe', 'الجدول الدوري', '118 عنصر'],
+      ['circuit', 'p', 'Ω', 'الدوائر الكهربية', 'مقاومة وسعة مكافئة · تيار وجهد كل عنصر'], ['units', 'p', '⇄', 'تحويل الوحدات', 'طول · كتلة · سرعة · ضغط · طاقة · حرارة'], ['constants', 'p', 'c', 'الثوابت الفيزيائية والكيميائية', 'سرعة الضوء · بلانك · أفوجادرو'], ['ptable', 'c', 'Fe', 'الجدول الدوري', '118 عنصر'],
       ['graph', 'g', 'f(x)', 'الرسم البياني', 'لحد 6 دوال مع التحليل'], ['physics', 'p', 'F', 'قوانين الفيزياء', Phys.formulas.length + ' قانون'], ['math', 'm', '∑', 'أنواع مسائل الرياضيات', 'أمثلة جاهزة لكل نوع'], ['help', 'm', '؟', 'إزاي أكتب المسائل', 'دليل الكتابة والأوامر']
     ].map(([v, c, i, t, s]) => `<button class="item" data-go="${v}"><span class="ico ${c} ltr" style="font-size:14px">${i}</span><span class="tx"><span class="tt">${t}</span><span class="ts">${s}</span></span>${IC.chev}</button>`).join('') + '</div></div>';
     bindGo(el);

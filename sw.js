@@ -1,9 +1,9 @@
 // حلّال — Service Worker
 // غيّر رقم الإصدار مع كل تحديث للمكتبات (vendor) علشان الكاش القديم يتمسح
-const CACHE = 'hallal-v1.1.0';
+const CACHE = 'hallal-v1.2.0';
 const SHELL = [
   './', './index.html', './manifest.json', './icon-192.png', './icon-512.png',
-  './js/core.js', './js/algebra.js', './js/calculus.js', './js/science.js', './js/solver.js', './js/graph.js', './js/hand.js', './js/ocr.js', './js/app.js',
+  './js/core.js', './js/algebra.js', './js/calculus.js', './js/science.js', './js/circuit.js', './js/solver.js', './js/graph.js', './js/hand.js', './js/ocr.js', './js/app.js',
   './vendor/math.js', './vendor/katex/katex.min.js', './vendor/katex/katex.min.css',
   './vendor/fonts/cairo-arabic-400-normal.woff2',   './vendor/fonts/cairo-arabic-600-normal.woff2',   './vendor/fonts/cairo-arabic-700-normal.woff2',   './vendor/fonts/cairo-arabic-800-normal.woff2',   './vendor/fonts/cairo-latin-400-normal.woff2',   './vendor/fonts/cairo-latin-600-normal.woff2',   './vendor/fonts/cairo-latin-700-normal.woff2',   './vendor/fonts/cairo-latin-800-normal.woff2',   './vendor/katex/fonts/KaTeX_AMS-Regular.woff2',   './vendor/katex/fonts/KaTeX_Caligraphic-Bold.woff2',   './vendor/katex/fonts/KaTeX_Caligraphic-Regular.woff2',   './vendor/katex/fonts/KaTeX_Fraktur-Bold.woff2',   './vendor/katex/fonts/KaTeX_Fraktur-Regular.woff2',   './vendor/katex/fonts/KaTeX_Main-Bold.woff2',   './vendor/katex/fonts/KaTeX_Main-BoldItalic.woff2',   './vendor/katex/fonts/KaTeX_Main-Italic.woff2',   './vendor/katex/fonts/KaTeX_Main-Regular.woff2',   './vendor/katex/fonts/KaTeX_Math-BoldItalic.woff2',   './vendor/katex/fonts/KaTeX_Math-Italic.woff2',   './vendor/katex/fonts/KaTeX_SansSerif-Bold.woff2',   './vendor/katex/fonts/KaTeX_SansSerif-Italic.woff2',   './vendor/katex/fonts/KaTeX_SansSerif-Regular.woff2',   './vendor/katex/fonts/KaTeX_Script-Regular.woff2',   './vendor/katex/fonts/KaTeX_Size1-Regular.woff2',   './vendor/katex/fonts/KaTeX_Size2-Regular.woff2',   './vendor/katex/fonts/KaTeX_Size3-Regular.woff2',   './vendor/katex/fonts/KaTeX_Size4-Regular.woff2',   './vendor/katex/fonts/KaTeX_Typewriter-Regular.woff2'
 ];
