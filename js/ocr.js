@@ -242,38 +242,30 @@
     return cv;
   }
 
-  const FIX = { O: '0', o: '0', D: '0', Q: '0', l: '1', I: '1', i: '1', '|': '1', L: '1', S: '5', s: '5', Z: '2', z: '2', B: '8', g: '9', q: '9', G: '6', T: '7', X: 'x', Y: 'y', A: 'a', C: 'c', N: 'n', '[': '(', ']': ')', '{': '(', '}': ')' };
+  const ALL = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'x', 'y', '+', '-', '=', '(', ')', '/', 'a', 'b', 'c', 'n', 't', '.', '^'];
 
-  /** يتعرّف على خط اليد: strokes = [[ [x,y], … ], …] */
-  OCR.readStrokes = async function (strokes, onProgress) {
+  /** يتعرّف على خط اليد: strokes = [[ [x,y], … ], …] — كله على الجهاز ومن غير تحميل */
+  OCR.readStrokes = async function (strokes) {
     const groups = groupStrokes(strokes);
-    if (!groups.length) return { text: '', groups: [] };
+    if (!groups.length) return { text: '', groups: [], charH: 40 };
     const charH = groups.charH;
-    const unknown = [];
-    for (const g of groups) { g.ch = shapeGuess(g, charH); if (!g.ch) unknown.push(g); }
-    if (unknown.length) {
-      await OCR.init(onProgress);
-      await setMode('glyphs');
-      const cell = 72, gap = 40;
-      const strip = document.createElement('canvas'); strip.width = unknown.length * (cell + gap) + gap; strip.height = cell + 40;
-      const ctx = strip.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, strip.width, strip.height);
-      unknown.forEach((g, i) => ctx.drawImage(renderGlyph(g, cell), gap + i * (cell + gap), 20));
-      const res = await worker.recognize(strip, {}, { blocks: true, text: true });
-      const syms = [];
-      for (const b of res.data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) for (const w of l.words || []) for (const s of w.symbols || []) syms.push(s);
-      unknown.forEach((g, i) => {
-        const x0 = gap + i * (cell + gap) - gap / 2, x1 = x0 + cell + gap;
-        const mine = syms.filter(s => { const c = (s.bbox.x0 + s.bbox.x1) / 2; return c >= x0 && c < x1; }).sort((a, b) => b.confidence - a.confidence);
-        let ch = mine.length ? mine[0].text : '?';
-        ch = FIX[ch] || ch.toLowerCase();
-        if (!/^[0-9xyabcnt()/]$/.test(ch)) ch = '?';
-        g.ch = ch;
-      });
+    for (const g of groups) {
+      const h = shapeGuess(g, charH);
+      let list = [];
+      if (!g.bar && G.HallalHand) {
+        const allowed = h === '-' || h === '=' || h === '.' ? null : ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'x', 'y', '+', '(', ')', '/', 'a', 'b', 'c', 'n', 't'];
+        list = G.HallalHand.classify(g.st.map(s => s.pts), allowed).map(r => r.sym);
+      }
+      // الشكل البسيط (−، =، +، .، x، 1، أقواس) أوثق، والباقي من المطابقة
+      const trust = h && (['-', '=', '.', '+', '/'].includes(h) || g.bar || (h === 'x' && list.slice(0, 3).includes('x')) || (h === '1' && list.slice(0, 3).includes('1')) || ((h === '(' || h === ')') && list[0] === h));
+      g.ch = trust ? h : (list[0] || h || '?');
+      g.alts = [...new Set([g.ch].concat(h ? [h] : [], list.slice(0, 6), ALL))];
     }
-    // ترتيب وبناء التعبير
     const text = layout(groups.filter(g => g.ch), charH);
-    return { text: text.replace(/\?/g, '□'), groups };
+    return { text, groups, charH };
   };
+  /** بعد ما المستخدم يصلّح رمز */
+  OCR.relayout = (groups, charH) => layout(groups.filter(g => g.ch && g.ch !== '⌫'), charH);
 
   function layout(gs, charH) {
     gs = gs.slice().sort((a, b) => a.b.cx - b.b.cx);

@@ -1,7 +1,7 @@
 /* حلّال — الواجهة */
 (function () {
   'use strict';
-  const VERSION = '1.0.0';
+  const VERSION = '1.1.0';
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const APP = $('#app');
@@ -82,7 +82,7 @@
     $$('[data-back]', el).forEach(b => b.onclick = () => { if (history.state && history.length > 1) history.back(); else go('home', {}, true); });
     const tab = { home: 'home', history: 'history', tools: 'tools', settings: 'settings' }[name] || (['math', 'physics', 'chem', 'graph', 'input', 'solution', 'draw', 'review', 'crop', 'formula', 'physcat', 'ptable'].includes(name) ? 'home' : 'tools');
     $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.go === tab));
-    $('#nav').classList.toggle('hidden', name === 'camera');
+    $('#nav').classList.toggle('hidden', name === 'camera' || name === 'crop');
     window.scrollTo(0, 0);
   }
   window.addEventListener('popstate', (e) => { const st = e.state || { v: 'home', p: {} }; render(st.v, st.p); });
@@ -516,10 +516,11 @@
   let cropImg = null;
   views.crop = (el, p) => {
     if (!p.src) return go('home', {}, true);
-    el.innerHTML = top('حدد المسألة') + `<div class="pad"><p class="note" style="margin-top:0">اسحب الأركان عشان المسألة بس تبقى جوّه المربع. مسألة واحدة في المرة بتطلع أدق.</p>
-      <div class="cropbox" id="cb"><img id="ci" alt="الصورة الملتقطة"><div class="crect" id="cr"></div><div class="hdl" data-h="0"></div><div class="hdl" data-h="1"></div><div class="hdl" data-h="2"></div><div class="hdl" data-h="3"></div></div>
-      <div class="grid2" style="margin-top:12px"><button class="secondary" id="c-rot">⟳ لف الصورة</button><button class="secondary" id="c-again">${IC.cam} صوّر تاني</button></div>
-      <div style="height:10px"></div><button class="primary" id="c-read">اقرا المسألة</button></div>`;
+    el.innerHTML = top('حدد المسألة', '<button class="iconbtn" id="c-ok" aria-label="موافق" style="background:var(--ac);color:var(--acink);border-color:var(--ac)">' + IC.check + '</button>') + `<div class="pad"><p class="note" style="margin-top:0">اسحب الأركان عشان المعادلة بس تبقى جوّه المربع. مسألة واحدة في المرة بتطلع أدق.</p>
+      <div class="cropwrap"><div class="cropbox" id="cb"><img id="ci" alt="الصورة الملتقطة"><div class="crect" id="cr"></div><div class="hdl" data-h="0"></div><div class="hdl" data-h="1"></div><div class="hdl" data-h="2"></div><div class="hdl" data-h="3"></div></div></div>
+      <p class="note">الكاميرا بتقرا المعادلات والأرقام والرموز. الرسومات زي الدوائر الكهربية والأشكال الهندسية لسه مش بتتقري — اكتب أرقامها في الأدوات المناسبة.</p>
+      <div class="actbar"><button class="primary" id="c-read">${IC.check} موافق — اقرا المسألة</button>
+      <div class="grid2" style="margin-top:8px"><button class="secondary" id="c-rot">⟳ لف الصورة</button><button class="secondary" id="c-again">${IC.cam} صوّر تاني</button></div></div></div>`;
     const img = $('#ci', el), box = $('#cb', el), rect = $('#cr', el);
     let R = p.inner ? { x0: p.inner.x * 0.6, y0: p.inner.y * 0.6, x1: 1 - p.inner.x * 0.6, y1: 1 - p.inner.y * 0.6 } : (p.full ? { x0: 0.04, y0: 0.2, x1: 0.96, y1: 0.8 } : { x0: 0.02, y0: 0.05, x1: 0.98, y1: 0.95 });
     let src = p.src;
@@ -551,6 +552,7 @@
       src = c.toDataURL('image/jpeg', 0.92); R = { x0: 0.04, y0: 0.04, x1: 0.96, y1: 0.96 }; img.src = src;
     };
     $('#c-again', el).onclick = () => go('camera', {}, true);
+    $('#c-ok', el).onclick = () => $('#c-read', el).click();
     $('#c-read', el).onclick = async () => {
       const W = img.naturalWidth, H = img.naturalHeight;
       const c = document.createElement('canvas'); c.width = Math.max(1, Math.round((R.x1 - R.x0) * W)); c.height = Math.max(1, Math.round((R.y1 - R.y0) * H));
@@ -593,36 +595,70 @@
   /* ================= الكتابة بخط اليد ================= */
   views.draw = (el) => {
     el.innerHTML = top('اكتب بإيدك') + `<div class="pad">
-      <div class="board"><canvas id="d-c"></canvas><span class="hint">اكتب المسألة في سطر واحد بخط واضح ورموز منفصلة</span></div>
+      <div class="board"><canvas id="d-c"></canvas><span class="hint">اكتب المسألة في سطر واحد، وسيب مسافة بين كل رمز والتاني</span></div>
       <div class="tools"><button class="obtn" id="d-u">${IC.undo} تراجع</button><button class="obtn" id="d-x">${IC.trash} مسح</button></div>
-      <div class="editor" style="margin-top:12px"><div class="preview" id="d-pv"><span class="muted" style="font-size:13px">اكتب، وبعدين دوس «اقرا خط الإيد»</span></div></div>
-      <div style="height:10px"></div><button class="primary" id="d-go">اقرا خط الإيد</button>
-      <p class="note">نصيحة: اكتب الأس صغير وفوق شوية، والكسر بخط عرضي طويل والبسط فوقه والمقام تحته. بعد القراءة تقدر تعدّل أي رمز.</p></div>`;
+      <div class="editor" style="margin-top:12px">
+        <div style="font-size:13px;font-weight:700;color:var(--ink2)">اتقرا كده — لو رمز غلط دوس عليه واختار الصح:</div>
+        <div class="symrow" id="d-sy"><span class="muted" style="font-size:13px">ابدأ اكتب وهيظهر هنا على طول</span></div>
+        <div class="altbox hidden" id="d-alt"></div>
+        <div class="preview ltr" id="d-pv"></div>
+        <input id="d-t" class="ltr" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="المسألة كنص" placeholder="أو عدّل النص هنا" style="height:46px;border-radius:13px;border:1.5px solid var(--line);background:var(--soft);padding:0 12px;font-size:16px;text-align:left">
+      </div>
+      <div style="height:10px"></div><button class="primary" id="d-go" disabled>حُلّ خطوة بخطوة</button>
+      <p class="note">نصايح: اكتب الأس صغير وفوق الرقم شوية، والكسر بخط عرضي طويل والبسط فوقه والمقام تحته. التعرّف بيتم على جهازك من غير نت.</p></div>`;
     const c = $('#d-c', el), ctx = c.getContext('2d');
-    const strokes = []; let cur = null;
+    const strokes = []; let cur = null, res = null, sel = -1, edited = false;
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const size = () => { const r = c.getBoundingClientRect(); c.width = r.width * dpr; c.height = r.height * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); redraw(); };
-    const ink = () => getComputedStyle(document.documentElement).getPropertyValue('--ink').trim() || '#000';
+    const css = (v, d) => getComputedStyle(document.documentElement).getPropertyValue(v).trim() || d;
     const redraw = () => {
       const r = c.getBoundingClientRect(); ctx.clearRect(0, 0, r.width, r.height);
-      ctx.strokeStyle = ink(); ctx.lineWidth = 3.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      if (res && sel >= 0 && res.order[sel]) { const b = res.order[sel].b; ctx.fillStyle = css('--act', '#EEF2FF'); ctx.strokeStyle = css('--ac', '#4338CA'); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(b.x0 - 8, b.y0 - 8, b.w + 16, b.h + 16, 8) : ctx.rect(b.x0 - 8, b.y0 - 8, b.w + 16, b.h + 16); ctx.fill(); ctx.stroke(); }
+      ctx.strokeStyle = css('--ink', '#000'); ctx.lineWidth = 3.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       for (const s of strokes.concat(cur ? [cur] : [])) { ctx.beginPath(); s.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); if (s.length === 1) ctx.lineTo(s[0][0] + 0.1, s[0][1]); ctx.stroke(); }
     };
-    const pos = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-    c.onpointerdown = (e) => { c.setPointerCapture(e.pointerId); cur = [pos(e)]; redraw(); };
-    c.onpointermove = (e) => { if (!cur) return; const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e]; for (const ev of evs) cur.push(pos(ev)); redraw(); };
-    c.onpointerup = c.onpointercancel = () => { if (cur) { strokes.push(cur); cur = null; redraw(); } };
-    $('#d-u', el).onclick = () => { strokes.pop(); redraw(); };
-    $('#d-x', el).onclick = () => { strokes.length = 0; redraw(); $('#d-pv', el).innerHTML = ''; };
-    $('#d-go', el).onclick = async () => {
-      if (!strokes.length) return toast('اكتب المسألة الأول');
-      const L = showLoading('بقرا خط إيدك…');
-      try { const r = await OCR.readStrokes(strokes.map(s => s.slice()), L.progress); L.close(); go('review', { text: r.text, from: 'draw' }); }
-      catch (e) { L.close(); console.error(e); toast('حصلت مشكلة في القراءة'); }
+    const show = () => {
+      const t = $('#d-t', el);
+      if (!res || !res.order.length) { $('#d-sy', el).innerHTML = '<span class="muted" style="font-size:13px">ابدأ اكتب وهيظهر هنا على طول</span>'; if (!edited) t.value = ''; }
+      else {
+        $('#d-sy', el).innerHTML = res.order.map((g, i) => '<button class="sym' + (i === sel ? ' on' : '') + '" data-i="' + i + '">' + esc(g.ch === '/' && g.bar ? '—' : g.ch) + '</button>').join('');
+        $$('#d-sy .sym', el).forEach(b => b.onclick = () => { sel = sel === Number(b.dataset.i) ? -1 : Number(b.dataset.i); show(); redraw(); });
+        if (!edited) t.value = OCR.relayout(res.groups, res.charH);
+      }
+      const alt = $('#d-alt', el);
+      if (res && sel >= 0 && res.order[sel]) {
+        const g = res.order[sel];
+        alt.classList.remove('hidden');
+        alt.innerHTML = g.alts.filter(a => a !== g.ch).slice(0, 24).map(a => '<button class="sym" data-a="' + esc(a) + '">' + esc(a) + '</button>').join('') + '<button class="sym del" data-a="⌫">حذف</button>';
+        $$('[data-a]', alt).forEach(b => b.onclick = () => { g.ch = b.dataset.a; if (g.ch === '⌫') g.ch = ''; g.fixed = true; edited = false; sel = -1; show(); redraw(); });
+      } else alt.classList.add('hidden');
+      $('#d-pv', el).innerHTML = t.value.trim() ? km(previewTex(t.value), true) : '';
+      $('#d-go', el).disabled = !t.value.trim();
     };
+    const recognize = async () => {
+      if (!strokes.length) { res = null; sel = -1; show(); return; }
+      try {
+        const r = await OCR.readStrokes(strokes.map(s => s.slice()));
+        // نحافظ على تصحيحات المستخدم للرموز اللي ماتغيرتش
+        const old = res ? res.order : [];
+        r.order = r.groups.filter(g => g.ch !== undefined).slice().sort((a, b) => a.b.cx - b.b.cx);
+        r.order.forEach(g => { const o = old.find(x => x.fixed && Math.abs(x.b.cx - g.b.cx) < 3 && Math.abs(x.b.cy - g.b.cy) < 3 && x.st.length === g.st.length); if (o) { g.ch = o.ch; g.fixed = true; } });
+        res = r; sel = -1; edited = false; show(); redraw();
+      } catch (e) { console.error(e); }
+    };
+    const pos = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    c.onpointerdown = (e) => { c.setPointerCapture(e.pointerId); cur = [pos(e)]; sel = -1; redraw(); };
+    c.onpointermove = (e) => { if (!cur) return; const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e]; for (const ev of evs) cur.push(pos(ev)); redraw(); };
+    let tmr = null;
+    c.onpointerup = c.onpointercancel = () => { if (cur) { strokes.push(cur); cur = null; redraw(); clearTimeout(tmr); tmr = setTimeout(recognize, 350); } };
+    $('#d-u', el).onclick = () => { strokes.pop(); recognize(); redraw(); };
+    $('#d-x', el).onclick = () => { strokes.length = 0; res = null; sel = -1; edited = false; $('#d-t', el).value = ''; show(); redraw(); };
+    $('#d-t', el).oninput = () => { edited = true; $('#d-pv', el).innerHTML = $('#d-t', el).value.trim() ? km(previewTex($('#d-t', el).value), true) : ''; $('#d-go', el).disabled = !$('#d-t', el).value.trim(); };
+    $('#d-go', el).onclick = () => { const t = $('#d-t', el).value.replace(/□|\?/g, '').trim(); if (t) solveAndShow(t); };
+    // لما المستخدم يختار رمز صح نعلّمه عشان مايتغيرش مع الكتابة
     setTimeout(size, 20);
     const ro = window.ResizeObserver ? new ResizeObserver(size) : null; if (ro) ro.observe(c);
-    return () => { if (ro) ro.disconnect(); };
+    return () => { if (ro) ro.disconnect(); clearTimeout(tmr); };
   };
 
   /* ================= الأدوات ================= */

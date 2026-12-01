@@ -153,8 +153,15 @@ table.tb th{background:var(--soft);font-weight:700}
 .hsl{position:absolute;left:8%;right:8%;bottom:calc(120px + var(--safe));z-index:2;display:flex;gap:10px;align-items:center;color:#fff;font-size:12px}
 .hsl input{flex:1}
 /* القص */
-.cropbox{position:relative;touch-action:none;user-select:none;background:#000;border-radius:16px;overflow:hidden}
-.cropbox img{display:block;width:100%;height:auto}
+.cropwrap{background:#000;border-radius:16px;overflow:hidden;padding:18px}
+.cropbox{position:relative;touch-action:none;user-select:none;width:fit-content;max-width:100%;margin:0 auto}
+.cropbox img{display:block;max-width:100%;max-height:52vh;width:auto;height:auto}
+.actbar{position:sticky;bottom:0;background:var(--bg);padding:10px 0 calc(12px + var(--safe));z-index:6}
+.symrow{display:flex;flex-wrap:wrap;gap:6px;direction:ltr;min-height:44px;align-items:center}
+.sym{min-width:44px;height:44px;padding:0 10px;border-radius:12px;background:var(--soft);font-size:19px;font-weight:700;border:1.5px solid transparent;font-family:ui-monospace,Menlo,Consolas,monospace}
+.sym.on{border-color:var(--ac);background:var(--act);color:var(--acd)}
+.sym.del{font-family:inherit;font-size:13px;color:var(--bad)}
+.altbox{display:flex;flex-wrap:wrap;gap:6px;direction:ltr;background:var(--card);border:1.5px dashed var(--ac);border-radius:14px;padding:8px}
 .crect{position:absolute;border:2.5px solid #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.5);border-radius:6px}
 .hdl{position:absolute;width:30px;height:30px;border-radius:50%;background:var(--ac);border:3px solid #fff;margin:-15px 0 0 -15px}
 /* الكتابة */
@@ -235,6 +242,7 @@ canvas{direction:ltr}
 <script src="js/science.js"></script>
 <script src="js/solver.js"></script>
 <script src="js/graph.js"></script>
+<script src="js/hand.js"></script>
 <script src="js/ocr.js"></script>
 <script src="js/app.js"></script>
 </body>
