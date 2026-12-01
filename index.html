@@ -220,6 +220,12 @@ canvas{direction:ltr}
 @keyframes sp{to{transform:rotate(360deg)}}
 .note{font-size:13px;color:var(--muted);margin-top:8px}
 .katex{direction:ltr}
+.info{width:22px;height:22px;border-radius:50%;background:var(--act);color:var(--acd);font-size:13px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;border:1.5px solid var(--ac);vertical-align:middle;margin-inline-start:6px;flex:none;line-height:1;font-family:system-ui,sans-serif}
+.pop{position:fixed;z-index:120;background:var(--card);color:var(--ink);border:1.5px solid var(--ac);border-radius:16px;box-shadow:0 12px 32px rgba(0,0,0,.22);padding:12px 14px;animation:fade .15s ease}
+.pop-h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;font-size:15px;color:var(--acd)}
+.pop-x{font-size:22px;line-height:1;color:var(--muted);width:30px;height:30px}
+.pop-b{font-size:14px;line-height:1.7;color:var(--ink2)}
+.mhead{display:flex;align-items:center;gap:4px;font-size:14px;font-weight:700;color:var(--ink2);margin:0 2px 8px}
 </style>
 </head>
 <body>
@@ -246,6 +252,7 @@ canvas{direction:ltr}
 <script src="js/graph.js"></script>
 <script src="js/hand.js"></script>
 <script src="js/ocr.js"></script>
+<script src="js/help.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

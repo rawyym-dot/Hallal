@@ -1,7 +1,7 @@
 /* حلّال — الواجهة */
 (function () {
   'use strict';
-  const VERSION = '1.4.0';
+  const VERSION = '1.5.0';
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const APP = $('#app');
@@ -61,7 +61,7 @@
     home: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.6"/><path d="M4 4v4.6h4.6"/></svg>',
     offline: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12l5 5 9-10"/></svg>'
   };
-  const top = (title, extra = '') => '<div class="top"><button class="iconbtn" data-back aria-label="رجوع">' + IC.back + '</button><h1>' + esc(title) + '</h1>' + extra + '</div>';
+  const top = (title, extra = '', help = '') => '<div class="top"><button class="iconbtn" data-back aria-label="رجوع">' + IC.back + '</button><h1>' + esc(title) + (help && HallalHelp.screen(help) ? HallalHelp.btn(help) : '') + '</h1>' + extra + '</div>';
 
   /* ================= التنقل ================= */
   const views = {};
@@ -180,7 +180,7 @@
     let inner = '';
     if (st.t) inner += '<div class="t">' + bidi(st.t) + '</div>';
     if (st.m) inner += '<div class="m ltr">' + km(st.m, false) + '</div>';
-    if (st.table) inner += '<div class="tbwrap"><table class="tb">' + (st.table.head && st.table.head.some(Boolean) ? '<tr>' + st.table.head.map(hh => '<th>' + esc(hh) + '</th>').join('') + '</tr>' : '') + st.table.rows.map(r => '<tr>' + r.map(c => '<td>' + bidi(c) + '</td>').join('') + '</tr>').join('') + '</table></div>';
+    if (st.table) inner += '<div class="tbwrap"' + (st.table.dir === 'ltr' ? ' style="direction:ltr"' : '') + '><table class="tb"' + (st.table.dir === 'ltr' ? ' style="direction:ltr"' : '') + '>' + (st.table.head && st.table.head.some(Boolean) ? '<tr>' + st.table.head.map(hh => '<th>' + esc(hh) + '</th>').join('') + '</tr>' : '') + st.table.rows.map(r => '<tr>' + r.map(c => '<td>' + bidi(c) + '</td>').join('') + '</tr>').join('') + '</table></div>';
     if (st.graph) { gref.push(st.graph); inner += '<canvas class="mini" data-g="' + (gref.length - 1) + '"></canvas>'; }
     if (st.circuit) { cirRef.push(st.circuit); inner += '<canvas class="mini" style="height:260px" data-cir="' + (cirRef.length - 1) + '"></canvas>'; }
     if (!inner) return '';
@@ -230,7 +230,7 @@
       <div class="card problem ltr">${km('\\displaystyle ' + (res.inputTex || previewTex(raw)), false)}</div>
       ${res.answer && res.answer.length ? `<div class="answer"><div class="lbl">${IC.check} الإجابة</div>${res.answer.map(a => '<div class="ans ltr">' + km('\\displaystyle ' + a, false) + '</div>').join('')}</div>` : ''}
       ${res.extra ? '<div class="steps" style="margin-bottom:12px">' + res.extra.map(s => stepHTML(s, null, gref)).join('') + '</div>' : ''}
-      ${methods.length ? `<div class="subh">طرق الحل (${methods.length})</div><div class="mtabs" id="s-mt">${methods.map((m, i) => '<button class="mtab' + (i === 0 ? ' on' : '') + '" data-i="' + i + '">' + esc(m.name) + '</button>').join('')}</div><div class="steps" id="s-steps"></div>` : ''}
+      ${methods.length ? `<div class="subh">طرق الحل (${methods.length})</div><div class="mtabs" id="s-mt">${methods.map((m, i) => '<button class="mtab' + (i === 0 ? ' on' : '') + '" data-i="' + i + '">' + esc(m.name) + '</button>').join('')}</div><div class="mhead" id="s-mh"></div><div class="steps" id="s-steps"></div>` : ''}
       ${res.check && res.check.length ? '<div class="subh">التحقق من الحل</div><div class="steps check">' + res.check.map(s => stepHTML(s, null, gref)).join('') + '</div>' : ''}
       <div id="s-stoich"></div>
       ${res.graph && !methods.some(m => m.steps.some(s => s.graph)) ? '<div class="subh">الرسم البياني</div><div id="s-graph"></div>' : ''}
@@ -245,6 +245,7 @@
     </div>`;
     const drawMethod = () => {
       const box = $('#s-steps', el); if (!box) return;
+      const mh = $('#s-mh', el); if (mh) { const nm = methods[mi].name; mh.innerHTML = HallalHelp.method(nm) ? '<span>إزاي الطريقة دي بتشتغل؟</span>' + HallalHelp.btn(nm, 'm') : ''; mh.style.display = HallalHelp.method(nm) ? '' : 'none'; }
       const g2 = [];
       let k = 0;
       box.innerHTML = methods[mi].steps.map(s => { const h = stepHTML(s, (s.t || s.m) && !s.graph ? k : null, g2); if ((s.t || s.m) && !s.graph) k++; return h; }).join('');
@@ -278,7 +279,7 @@
 
   function stoichUI(box, rx) {
     const all = [...rx.L, ...rx.R];
-    box.innerHTML = `<div class="subh">حاسبة الكميات (الحسابات الكيميائية)</div><div class="card">
+    box.innerHTML = `<div class="subh">حاسبة الكميات (الحسابات الكيميائية)${HallalHelp.btn('stoich')}</div><div class="card">
       <div class="field"><label for="st-s">المادة المعروفة كتلتها</label><select id="st-s" class="ltr">${all.map((f, i) => '<option value="' + i + '">' + esc(f) + '</option>').join('')}</select></div>
       <div class="field"><label for="st-g">الكتلة بالجرام</label><div class="inrow"><input id="st-g" type="number" inputmode="decimal" value="10"></div></div>
       <div id="st-out"></div></div>`;
@@ -314,6 +315,7 @@
         <textarea id="i-t" dir="ltr" placeholder="${esc(ce ? ce.ph : 'x^2 - 5x + 6 = 0')}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="المسألة"></textarea>
         <div class="preview ltr" id="i-pv"></div>
       </div>
+      ${p.mcat === 'القسمة المطوّلة' ? '<div class="card" style="font-size:14px;color:var(--ink2);margin-top:12px">اكتب «قسمة مطولة» وبعدها القسمة.' + HallalHelp.btn('longdiv') + '</div>' : ''}
       ${ce ? '' : `<div class="kbd"><div class="tabs" id="i-kt">${Object.keys(KB).map(k => '<button class="tab' + (k === kb ? ' on' : '') + '" data-k="' + k + '">' + k + '</button>').join('')}</div><div id="i-keys"></div></div>`}
       <div class="subh">أمثلة</div>
       ${ce ? '' : `<div class="tabs" id="i-ec">${cats.map(c => '<button class="tab' + (c === exCat ? ' on' : '') + '" data-c="' + esc(c) + '">' + esc(c) + '</button>').join('')}</div>`}
@@ -393,7 +395,7 @@
     let u = p.u && f.vars[p.u] ? p.u : syms[0];
     const vals = Object.assign({}, p.vals || {});
     const draw = () => {
-      el.innerHTML = top(f.name) + `<div class="pad">
+      el.innerHTML = top(f.name, '', 'formula') + `<div class="pad">
         <div class="card problem ltr">${km(Phys.texEq(f.eq), true)}</div>
         <div class="field"><label>المطلوب (المجهول)</label><div class="seg">${syms.map(s => '<button data-u="' + s + '" class="' + (s === u ? 'on' : '') + '"><span class="ltr">' + km(Phys.vt(s)) + '</span> ' + esc(f.vars[s][0]) + '</button>').join('')}</div></div>
         <div class="card" style="padding-bottom:4px">
@@ -440,7 +442,7 @@
     }
     const grid = cells.map(({ e, row, col }) => `<button class="el ${e.cat}" style="grid-row:${row};grid-column:${col}" data-el="${e.sym}" aria-label="${esc(e.ar)}"><span>${e.z}</span><b>${e.sym}</b></button>`).join('');
     const cats = [['a', 'قلوية'], ['e', 'قلوية أرضية'], ['t', 'انتقالية'], ['p', 'بعد انتقالية'], ['m', 'أشباه فلزات'], ['n', 'لافلزات'], ['h', 'هالوجينات'], ['g', 'غازات نبيلة'], ['l', 'لانثانيدات'], ['c', 'أكتينيدات']];
-    el.innerHTML = top('الجدول الدوري') + `<div class="pad"><input class="search" id="pt-q" placeholder="دوّر باسم العنصر أو رمزه" aria-label="بحث"><div id="pt-r" class="list" style="margin-bottom:10px"></div>
+    el.innerHTML = top('الجدول الدوري', '', 'ptable') + `<div class="pad"><input class="search" id="pt-q" placeholder="دوّر باسم العنصر أو رمزه" aria-label="بحث"><div id="pt-r" class="list" style="margin-bottom:10px"></div>
       <div class="card" style="overflow-x:auto;padding:10px;direction:ltr"><div class="ptable" style="grid-template-rows:repeat(10,auto)">${grid}<div style="grid-row:8;grid-column:1/19;height:8px"></div></div></div>
       <div class="legend">${cats.map(([k, n]) => '<span><i class="el ' + k + '" style="aspect-ratio:auto"></i>' + n + '</span>').join('')}</div></div>`;
     $$('[data-el]', el).forEach(b => b.onclick = () => go('solution', { element: b.dataset.el }));
@@ -502,7 +504,7 @@
     let c = JSON.parse(JSON.stringify(p.c || { kind: 'R', from: 'A', to: 'B', V: '', items: [{ a: 'A', b: 'C', v: '' }, { a: 'C', b: 'B', v: '' }] }));
     const draw = () => {
       const isC = c.kind === 'C', u = isC ? 'µF' : 'Ω';
-      el.innerHTML = top('الدوائر الكهربية') + `<div class="pad">
+      el.innerHTML = top('الدوائر الكهربية', '', 'circuit') + `<div class="pad">
         <div class="card" style="font-size:14px;color:var(--ink2)">سمّي كل نقطة (عقدة) في الدائرة بحرف (A، B، C…)، واكتب كل ${isC ? 'مكثف' : 'مقاومة'}: من أنهي نقطة لأنهي نقطة وقيمتها. السلك اللي من غير مقاومة معناه إن النقطتين نفس النقطة، فاديهم نفس الحرف.</div>
         <div class="grid2" style="margin-bottom:12px"><button class="obtn" id="cr-cam">${IC.cam} صوّر الدائرة</button><button class="obtn" id="cr-gal">${IC.img} صورة من المعرض</button></div>
         <div class="seg" style="margin-bottom:12px"><button data-k="R" class="${!isC ? 'on' : ''}">مقاومات</button><button data-k="C" class="${isC ? 'on' : ''}">مكثفات</button></div>
@@ -543,7 +545,7 @@
     if (!traceImg) { go('circuit', {}, true); return; }
     const st = { nodes: [], edges: [], nums: [], sel: null, del: false, kind: p.kind || 'R', zoom: 1 };
     const LET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-    el.innerHTML = top('اقرا الدائرة من الصورة') + `<div class="pad">
+    el.innerHTML = top('اقرا الدائرة من الصورة', '', 'ctrace') + `<div class="pad">
       <div class="card" style="font-size:13.5px;color:var(--ink2);padding:12px 14px;min-height:132px" id="t-help">بقرا الحروف والأرقام اللي في الصورة…</div>
       <div class="seg" style="margin-bottom:8px"><button data-k="R" class="${st.kind === 'R' ? 'on' : ''}">مقاومات</button><button data-k="C" class="${st.kind === 'C' ? 'on' : ''}">مكثفات</button><button id="t-del">🗑 وضع الحذف</button><button id="t-zi">＋ تكبير</button><button id="t-zo">－</button></div>
       <div class="cropwrap" style="padding:8px;background:#fff;overflow:auto"><div id="t-box" style="position:relative;width:100%;margin:0 auto;touch-action:manipulation"><img id="t-img" alt="صورة الدائرة" style="display:block;width:100%;height:auto;user-select:none;-webkit-user-drag:none"><svg id="t-svg" style="position:absolute;inset:0;width:100%;height:100%"></svg></div></div>
@@ -645,7 +647,7 @@
   /* ================= الرسم البياني ================= */
   views.graph = (el, p) => {
     let fns = p.fns && p.fns.length ? p.fns.slice(0, 6) : load(KEYS.graph, ['x^2 - 4', 'sin(x)']);
-    el.innerHTML = top('الرسم البياني', '<button class="iconbtn" id="g-rs" aria-label="إعادة الضبط">' + IC.home + '</button>') + `<div class="pad">
+    el.innerHTML = top('الرسم البياني', '<button class="iconbtn" id="g-rs" aria-label="إعادة الضبط">' + IC.home + '</button>', 'graph') + `<div class="pad">
       <div class="plotbox"><canvas id="g-c"></canvas><div class="trace" id="g-tr">المس المنحنى عشان تشوف الإحداثيات · اسحب للتحريك · قرّب بصباعين</div></div>
       <div class="grid3" style="margin-top:8px"><button class="obtn" id="g-zi" aria-label="تكبير">${IC.plus}</button><button class="obtn" id="g-zo" aria-label="تصغير">${IC.minus}</button><button class="obtn" id="g-an">تحليل</button></div>
       <div class="subh">الدوال</div><div id="g-fns"></div>
@@ -716,7 +718,7 @@
   let cropImg = null, traceImg = null;
   views.crop = (el, p) => {
     if (!p.src) return go('home', {}, true);
-    el.innerHTML = top('حدد المسألة', '<button class="iconbtn" id="c-ok" aria-label="موافق" style="background:var(--ac);color:var(--acink);border-color:var(--ac)">' + IC.check + '</button>') + `<div class="pad"><p class="note" style="margin-top:0">${p.target === 'circuit' ? 'اسحب الأركان عشان الدائرة كلها بحروفها وأرقامها تبقى جوّه المربع.' : 'اسحب الأركان عشان المعادلة بس تبقى جوّه المربع. مسألة واحدة في المرة بتطلع أدق.'}</p>
+    el.innerHTML = top('حدد المسألة', '<button class="iconbtn" id="c-ok" aria-label="موافق" style="background:var(--ac);color:var(--acink);border-color:var(--ac)">' + IC.check + '</button>', 'crop') + `<div class="pad"><p class="note" style="margin-top:0">${p.target === 'circuit' ? 'اسحب الأركان عشان الدائرة كلها بحروفها وأرقامها تبقى جوّه المربع.' : 'اسحب الأركان عشان المعادلة بس تبقى جوّه المربع. مسألة واحدة في المرة بتطلع أدق.'}</p>
       <div class="cropwrap"><div class="cropbox" id="cb"><img id="ci" alt="الصورة الملتقطة"><div class="crect" id="cr"></div><div class="hdl" data-h="0"></div><div class="hdl" data-h="1"></div><div class="hdl" data-h="2"></div><div class="hdl" data-h="3"></div></div></div>
       <p class="note">الكاميرا بتقرا المعادلات والأرقام والرموز. الرسومات زي الدوائر الكهربية والأشكال الهندسية لسه مش بتتقري — اكتب أرقامها في الأدوات المناسبة.</p>
       <div class="actbar"><button class="primary" id="c-read">${IC.check} ${p.target === 'circuit' ? 'موافق — اقرا الدائرة' : 'موافق — اقرا المسألة'}</button>
@@ -809,7 +811,7 @@
 
   /* ================= الكتابة بخط اليد ================= */
   views.draw = (el) => {
-    el.innerHTML = top('اكتب بإيدك') + `<div class="pad">
+    el.innerHTML = top('اكتب بإيدك', '', 'draw') + `<div class="pad">
       <div class="board"><canvas id="d-c"></canvas><span class="hint">اكتب المسألة في سطر واحد، وسيب مسافة بين كل رمز والتاني</span></div>
       <div class="tools"><button class="obtn" id="d-u">${IC.undo} تراجع</button><button class="obtn" id="d-x">${IC.trash} مسح</button></div>
       <div class="editor" style="margin-top:12px">
@@ -936,9 +938,9 @@
     const seg = (key, opts) => '<div class="seg" data-key="' + key + '">' + opts.map(([v, n]) => '<button data-v="' + v + '" class="' + (String(settings[key]) === String(v) ? 'on' : '') + '">' + n + '</button>').join('') + '</div>';
     el.innerHTML = '<div class="top"><h1 style="padding-inline-start:6px">الإعدادات</h1></div><div class="pad">' +
       '<div class="card"><div class="field"><label>عدد الأرقام العشرية</label>' + seg('decimals', [[2, '2'], [3, '3'], [4, '4'], [6, '6']]) + '</div>' +
-      '<div class="field"><label>وحدة الزوايا في المثلثات</label>' + seg('angle', [['rad', 'راديان'], ['deg', 'درجات °']]) + '</div>' +
+      '<div class="field"><label>وحدة الزوايا في المثلثات' + HallalHelp.btn('angle') + '</label>' + seg('angle', [['rad', 'راديان'], ['deg', 'درجات °']]) + '</div>' +
       '<div class="field" style="margin-bottom:0"><label>المظهر</label>' + seg('theme', [['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'غامق']]) + '</div></div>' +
-      '<div class="card"><div class="row"><div><div style="font-weight:700">العمل بدون إنترنت</div><div class="note" id="st-off" style="margin:0">بيتأكد…</div></div></div>' +
+      '<div class="card"><div class="row"><div><div style="font-weight:700">العمل بدون إنترنت' + HallalHelp.btn('offline') + '</div><div class="note" id="st-off" style="margin:0">بيتأكد…</div></div></div>' +
       '<div class="row" id="st-inst-row"><div><div style="font-weight:700">ثبّت التطبيق على الشاشة الرئيسية</div><div class="note" style="margin:0">يفتح زي أي تطبيق ومن غير متصفح</div></div><button class="obtn" id="st-inst" style="min-height:42px">تثبيت</button></div></div>' +
       '<div class="card"><div style="font-weight:700;margin-bottom:4px">بياناتك</div><div class="note" style="margin-top:0">كل حاجة محفوظة على الجهاز ده بس (' + history_.length + ' حل في السجل). مفيش أي رفع لأي سيرفر.</div>' +
       '<div class="grid2" style="margin-top:10px"><button class="secondary" id="st-exp">نسخة احتياطية</button><button class="secondary" id="st-imp">استرجاع نسخة</button></div>' +

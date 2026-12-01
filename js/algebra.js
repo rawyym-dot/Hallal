@@ -1051,6 +1051,122 @@
 
   Alg.similarQuad = similarQuad; Alg.similarLinear = similarLinear;
   Alg.solvePolyEq = solvePolyEq; Alg.solveGeneralEq = solveGeneralEq;
+
+  /* ---------- القسمة المطوّلة (أعداد) ---------- */
+  Alg.longDivision = function (aIn, bIn) {
+    let a = Number(aIn), b = Number(bIn);
+    if (!isFinite(a) || !isFinite(b)) return null;
+    if (b === 0) return { kind: 'longdiv', kindAr: 'قسمة مطوّلة', answer: ['\\text{القسمة على صفر غير معرّفة}'], methods: [{ name: 'القسمة المطوّلة', steps: [{ t: 'مينفعش نقسم أي عدد على صفر.', m: '' }] }] };
+    const neg = (a < 0) !== (b < 0); a = Math.abs(a); b = Math.abs(b);
+    const pre = []; const S = (x) => String(C.clean(Number(x)));
+    // نخلّي المقسوم عليه عدد صحيح
+    const decs = (x) => { const t = String(x); return t.includes('.') ? t.split('.')[1].length : 0; };
+    const k = Math.max(decs(b), 0);
+    if (k) { const p = Math.pow(10, k); pre.push({ t: 'المقسوم عليه فيه علامة عشرية، فنضرب الاتنين في ' + p + ' عشان يبقى عدد صحيح (الناتج مابيتغيرش):', m: S(a) + ' \\div ' + S(b) + ' = ' + S(C.clean(a * p)) + ' \\div ' + S(C.clean(b * p)) }); a = C.clean(a * p); b = C.clean(b * p); }
+    if (!Number.isInteger(b) || b > 1e9) return null;
+    const aStr = String(a);
+    const [intPart, fracPart = ''] = aStr.split('.');
+    const maxDec = Math.max(C.settings.decimals || 4, fracPart.length);
+    const digits = intPart.split('').map(Number);
+    const steps = pre.slice();
+    steps.push({ t: 'نكتب ' + S(a) + ' (المقسوم) جوّه، و ' + b + ' (المقسوم عليه) برّه، وبنقسم رقم رقم من الشمال:', m: b + '\\overline{)\\,' + aStr + '}' });
+    let rem = 0, q = '', started = false, layout = [], col = 0;
+    const work = []; // لكل خطوة: [المأخوذ، الرقم في الناتج، الضرب، الباقي]
+    const doDigit = (d, isDec) => {
+      const cur = rem * 10 + d;
+      const qd = Math.floor(cur / b), prod = qd * b, r = cur - prod;
+      if (!started && qd === 0 && !isDec) {
+        if (q === '' && intPart.length > 1) { steps.push({ t: 'الرقم ' + cur + ' أصغر من ' + b + '، فناخد معاه الرقم اللي بعده.', m: '' }); }
+        rem = cur; q += q === '' ? '' : '0'; return;
+      }
+      started = true;
+      q += String(qd);
+      work.push([cur, qd, prod, r]);
+      steps.push({ t: 'كام ' + b + ' في ' + cur + '؟ ' + qd + ' مرات (' + qd + ' × ' + b + ' = ' + prod + ')، نكتب ' + qd + ' في الناتج ونطرح:', m: cur + ' - ' + prod + ' = ' + r + (isDec ? '' : '') });
+      rem = r;
+    };
+    digits.forEach((d, i) => { doDigit(d, false); if (i < digits.length - 1 && started) steps.push({ t: 'ننزّل الرقم اللي بعده (' + digits[i + 1] + ') جنب الباقي ' + rem + ' فيبقى ' + (rem * 10 + digits[i + 1]) + '.', m: '' }); });
+    if (q === '' || !started) { q = '0'; }
+    let decQ = '';
+    const fd = fracPart.split('').map(Number);
+    let i = 0;
+    if (rem !== 0 || fd.length) {
+      steps.push({ t: rem !== 0 ? 'خلصت أرقام العدد الصحيح وفاضل باقي ' + rem + '. نحط علامة عشرية في الناتج ونكمّل بإننا ننزّل أصفار:' : 'نكمّل بالأرقام اللي بعد العلامة العشرية:', m: '' });
+      while ((rem !== 0 || i < fd.length) && decQ.length < maxDec) {
+        const d = i < fd.length ? fd[i] : 0; i++;
+        const cur = rem * 10 + d, qd = Math.floor(cur / b), prod = qd * b, r = cur - prod;
+        decQ += String(qd); work.push([cur, qd, prod, r]);
+        steps.push({ t: 'ننزّل ' + (i <= fd.length ? d : '0') + ' فيبقى ' + cur + '. ' + qd + ' × ' + b + ' = ' + prod + '، والباقي:', m: cur + ' - ' + prod + ' = ' + r });
+        rem = r;
+      }
+    }
+    const qStr = (neg ? '-' : '') + String(Number(q)) + (decQ ? '.' + decQ : '');
+    const exact = rem === 0;
+    // جدول الشغل
+    const tbl = { head: ['المأخوذ', 'رقم الناتج', 'الضرب', 'الباقي'], rows: work.map(w => w.map(String)), dir: 'ltr' };
+    steps.push({ t: 'ملخّص الخطوات:', table: tbl });
+    const A0 = Number(aIn), B0 = Number(bIn);
+    const intQ = Math.trunc(Math.abs(A0) / Math.abs(B0)), intR = C.clean(Math.abs(A0) - intQ * Math.abs(B0));
+    const answer = [S(A0) + ' \\div ' + S(B0) + ' = ' + qStr + (exact ? '' : '\\ldots')];
+    if (Number.isInteger(A0) && Number.isInteger(B0) && intR !== 0) answer.push('\\text{أو: خارج القسمة } ' + (neg ? '-' : '') + intQ + '\\text{ والباقي } ' + intR);
+    const methods = [{ name: 'القسمة المطوّلة', steps }];
+    if (Number.isInteger(A0) && Number.isInteger(B0)) {
+      const g = C.gcd(A0, B0), n = A0 / g, d = B0 / g;
+      const st2 = [{ t: 'نكتب القسمة ككسر ونختصر على ق.م.أ (' + g + '):', m: '\\frac{' + A0 + '}{' + B0 + '} = ' + (Math.abs(d) === 1 ? n : '\\frac{' + n + '}{' + d + '}') }];
+      if (Math.abs(d) !== 1 && Math.abs(n) > Math.abs(d)) st2.push({ t: 'كعدد كسري:', m: (neg ? '-' : '') + intQ + '\\tfrac{' + intR + '}{' + Math.abs(B0) + '}' + (g > 1 ? ' = ' + (neg ? '-' : '') + intQ + '\\tfrac{' + (intR / g) + '}{' + (Math.abs(B0) / g) + '}' : '') });
+      methods.push({ name: 'ككسر وعدد كسري', steps: st2 });
+      methods.push({ name: 'التحقق', steps: [{ t: 'المقسوم = (المقسوم عليه × خارج القسمة) + الباقي:', m: Math.abs(B0) + ' \\times ' + intQ + ' + ' + intR + ' = ' + (Math.abs(B0) * intQ + intR) + '\\ \\checkmark' }] });
+    }
+    return { kind: 'longdiv', kindAr: 'قسمة مطوّلة', inputTex: S(A0) + ' \\div ' + S(B0), answer, methods,
+      tips: ['خطوات كل دورة: اقسم ← اضرب ← اطرح ← نزّل الرقم اللي بعده.', 'الباقي لازم دايماً يبقى أصغر من المقسوم عليه، لو أكبر يبقى رقم الناتج صغير وزوّده.', 'لو الرقم المأخوذ أصغر من المقسوم عليه، اكتب 0 في الناتج ونزّل اللي بعده.', 'عشان تتأكد: اضرب الناتج في المقسوم عليه وزوّد الباقي، لازم يطلع المقسوم.'],
+      similar: ['قسمة مطولة 7584 / 12', 'قسمة مطولة 9876 / 23', 'قسمة مطولة 125 / 8', 'قسمة مطولة 1000 / 7', 'قسمة مطولة 45.6 / 1.2'] };
+  };
+
+  /* ---------- القسمة المطوّلة (كثيرات حدود) ---------- */
+  Alg.polyLongDivision = function (n, d, v = 'x') {
+    n = n.slice(); d = d.slice();
+    while (n.length > 1 && Math.abs(n[n.length - 1]) < 1e-12) n.pop();
+    while (d.length > 1 && Math.abs(d[d.length - 1]) < 1e-12) d.pop();
+    if (d.length < 2 || n.length < d.length) return null;
+    const term = (c, p) => C.polyTex([...new Array(p).fill(0), c], v);
+    const steps = [{ t: 'نرتّب الحدود تنازلياً (ونحط صفر مكان أي قوة ناقصة) ونبدأ:', m: '\\frac{' + C.polyTex(n, v) + '}{' + C.polyTex(d, v) + '}' }];
+    let r = n.slice(); const q = new Array(n.length - d.length + 1).fill(0);
+    const dl = d[d.length - 1], dd = d.length - 1;
+    let guard = 0;
+    while (r.length - 1 >= dd && r.some(x => Math.abs(x) > 1e-12) && guard++ < 20) {
+      const lead = r[r.length - 1], p = r.length - 1 - dd, c = C.clean(lead / dl);
+      q[p] = c;
+      const sub = d.map(x => C.clean(x * c));
+      const prod = [...new Array(p).fill(0), ...sub];
+      steps.push({ t: 'نقسم الحد الأول (' + term(lead, r.length - 1).replace(/\\/g, '') + ') على الحد الأول في المقسوم عليه (' + term(dl, dd).replace(/\\/g, '') + '):', m: '\\frac{' + term(lead, r.length - 1) + '}{' + term(dl, dd) + '} = ' + term(c, p) });
+      steps.push({ t: 'نضرب الناتج في المقسوم عليه كله ونطرح:', m: '\\left(' + C.polyTex(r, v) + '\\right) - \\left(' + C.polyTex(prod, v) + '\\right)' });
+      const nr = r.map((x, i) => C.clean(x - (prod[i] || 0)));
+      nr.pop();
+      while (nr.length > 1 && Math.abs(nr[nr.length - 1]) < 1e-12) nr.pop();
+      r = nr.length ? nr : [0];
+      steps.push({ t: 'الباقي لحد دلوقتي:', m: C.polyTex(r, v) });
+      if (r.length - 1 < dd) break;
+    }
+    const zero = r.every(x => Math.abs(x) < 1e-12);
+    steps.push({ t: zero ? 'الباقي صفر، يعني القسمة تامة.' : 'درجة الباقي أقل من درجة المقسوم عليه، فنقف هنا.', m: '\\text{الناتج} = ' + C.polyTex(q, v) + (zero ? '' : ',\\quad \\text{الباقي} = ' + C.polyTex(r, v)) });
+    const rNeg = !zero && r[r.length - 1] < 0;
+    const ansTex = C.polyTex(q, v) + (zero ? '' : (rNeg ? ' - ' : ' + ') + '\\frac{' + C.polyTex(rNeg ? r.map(x => -x) : r, v) + '}{' + C.polyTex(d, v) + '}');
+    const methods = [{ name: 'القسمة المطوّلة', steps }];
+    if (dd === 1 && Math.abs(dl - 1) < 1e-12) {
+      const c0 = -d[0], sy = Alg.synth(n, c0);
+      methods.push({ name: 'القسمة التركيبية', steps: [
+        { t: 'المقسوم عليه على الصورة (x − c) حيث c = ' + S(c0) + '، فنستخدم القسمة التركيبية (أسرع): نكتب المعاملات، ننزّل الأول، نضرب في c ونجمع.', m: '' },
+        (() => { const bot = sy.q.slice().reverse().concat([sy.rem]); return { t: 'الصف الأول المعاملات، الصف التاني حاصل ضرب c في الرقم اللي تحت قبله، والصف التالت المجموع:', table: { head: ['c = ' + S(c0)].concat(sy.row.map(() => '')), rows: [[''].concat(sy.row.map(S)), ['', ''].concat(bot.slice(0, -1).map(x => S(C.clean(x * c0)))), ['↓'].concat(bot.map(S))], dir: 'ltr' } }; })(),
+        { t: 'الأرقام الأخيرة هي معاملات الناتج، وآخر رقم هو الباقي:', m: '\\text{الناتج} = ' + C.polyTex(sy.q, v) + ',\\quad \\text{الباقي} = ' + N(sy.rem) }
+      ] });
+      methods.push({ name: 'نظرية الباقي', steps: [{ t: 'الباقي = قيمة المقسوم لما نعوّض بـ x = ' + S(c0) + ':', m: 'f(' + N(c0) + ') = ' + N(Alg.evalPoly(n, c0)) }] });
+    }
+    methods.push({ name: 'التحقق', steps: [{ t: 'المقسوم = المقسوم عليه × الناتج + الباقي:', m: '\\left(' + C.polyTex(d, v) + '\\right)\\left(' + C.polyTex(q, v) + '\\right)' + (zero ? '' : ' + ' + C.polyTex(r, v)) + ' = ' + C.polyTex(n, v) + '\\ \\checkmark' }] });
+    return { kind: 'polydiv', kindAr: 'قسمة كثيرات حدود (قسمة مطوّلة)', inputTex: '\\frac{' + C.polyTex(n, v) + '}{' + C.polyTex(d, v) + '}', answer: [ansTex], methods,
+      tips: ['رتّب الحدود تنازلياً وحط 0 مكان أي قوة ناقصة (زي 0x²) عشان الأعمدة ماتتلخبطش.', 'كل دورة: اقسم الحد الأول على الحد الأول ← اضرب ← اطرح (خلي بالك من الإشارات).', 'لو المقسوم عليه x − c، القسمة التركيبية أسرع بكتير.', 'الباقي = f(c) (نظرية الباقي)، ولو صفر يبقى (x − c) عامل.'],
+      similar: ['قسمة مطولة (x^3 - 6x^2 + 11x - 6)/(x - 1)', 'قسمة مطولة (2x^3 + 3x^2 - 5)/(x + 2)', 'قسمة مطولة (x^4 - 1)/(x^2 + 1)', 'قسمة مطولة (6x^2 + 7x - 3)/(2x + 3)'] };
+  };
+
   G.HallalAlg = Alg;
   if (typeof module !== 'undefined') module.exports = Alg;
 })(typeof globalThis !== 'undefined' ? globalThis : window);

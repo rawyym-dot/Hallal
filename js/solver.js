@@ -96,6 +96,15 @@
       const p = parseLimit(raw);
       return K().limit(p.expr, p.v, p.a);
     }
+    // القسمة المطوّلة
+    if ((rest = stripCmd(raw, /^(?:القسمة المطو[ّ]?لة|قسمة مطو[ّ]?لة|القسمه المطوله|قسمه مطوله|قسمة طويلة|long division|اقسم)\s*:?\s*/i)) != null) {
+      const r0 = C.digitsToLatin(rest).replace(/÷|:/g, '/').replace(/\s+على\s+/g, '/').trim();
+      const nm = /^\s*(-?\d+(?:\.\d+)?)\s*\/\s*(-?\d+(?:\.\d+)?)\s*$/.exec(r0);
+      if (nm) return A().longDivision(nm[1], nm[2]);
+      const pd = splitDiv(C.normalize(r0));
+      if (pd) { const v = C.vars(C.parse(pd[0] + '+' + pd[1]))[0] || 'x'; const n = C.polyCoeffs(C.parse(pd[0]), v), d = C.polyCoeffs(C.parse(pd[1]), v); if (n && d) { const r = A().polyLongDivision(n, d, v); if (r) return r; } }
+      return { ok: false, error: 'اكتب القسمة كده: قسمة مطولة 7584 / 12 ، أو: قسمة مطولة (x^3 - 1)/(x - 1)' };
+    }
     // ق.م.أ و م.م.أ
     if ((m = /^(?:gcd|hcf|lcm|ق\.?م\.?أ|م\.?م\.?أ|القاسم المشترك الأكبر|المضاعف المشترك الأصغر)\s*\(?([\d\s,،]+)\)?$/i.exec(raw))) {
       const nums = m[1].split(/[,،\s]+/).filter(Boolean).map(Number);
@@ -164,8 +173,34 @@
     if (!/[0-9+\-*/^=()<>!|\[\]]/.test(s) && s.replace(/[^a-z]/gi, '').length > 2) return null;
     const node = C.parse(s);
     const vars = C.vars(node);
-    if (!vars.length) return A().arithmetic(s);
+    if (!vars.length) {
+      const nm = /^\s*(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)\s*$/.exec(s);
+      if (nm && Number(nm[1]) >= Number(nm[2]) && Number(nm[2]) > 1 && !Number.isInteger(Number(nm[1]) / Number(nm[2])) || (nm && Number(nm[1]) >= 100)) {
+        const ar = A().arithmetic(s), ld = A().longDivision(nm[1], nm[2]);
+        if (ld) { ar.methods = ld.methods.concat(ar.methods); ar.answer = ld.answer; ar.kindAr = 'قسمة'; ar.tips = ld.tips; ar.similar = ld.similar; }
+        return ar;
+      }
+      return A().arithmetic(s);
+    }
+    if (vars.length === 1) {
+      const pd = splitDiv(s);
+      if (pd) {
+        const n = C.polyCoeffs(C.parse(pd[0]), vars[0]), d = C.polyCoeffs(C.parse(pd[1]), vars[0]);
+        if (n && d && d.length >= 2 && n.length >= d.length) {
+          const ex = A().expression(s, 'simplify'), ld = A().polyLongDivision(n, d, vars[0]);
+          if (ld) { ex.methods = ld.methods.concat(ex.methods.filter(m => m.name !== 'التحقق')); ex.answer = ld.answer.concat(ex.answer.slice(0, 1)); ex.kindAr = ld.kindAr; ex.tips = ld.tips.concat(ex.tips.slice(0, 1)); ex.similar = ld.similar; }
+          return ex;
+        }
+      }
+    }
     return A().expression(s, 'simplify');
+  }
+
+  /** يفصل (بسط)/(مقام) على المستوى الأعلى */
+  function splitDiv(s) {
+    s = s.trim(); let depth = 0;
+    for (let i = 0; i < s.length; i++) { const c = s[i]; if (c === '(') depth++; else if (c === ')') depth--; else if (c === '/' && depth === 0) { const a = s.slice(0, i).trim(), b = s.slice(i + 1).trim(); const un = (x) => (x.startsWith('(') && C.matchParen(x, 0) === x.length - 1 ? x.slice(1, -1) : x); return a && b ? [un(a), un(b)] : null; } }
+    return null;
   }
 
   function literalLinear(E, cmp, v) {
@@ -229,6 +264,7 @@
     'تكامل': ['∫ 3x^2 + 2x dx', '∫ x e^x dx', '∫ 2x cos(x^2) dx', '∫_0^2 x^2 dx', '∫ 1/(x^2 - 1) dx', '∫ sin(x)^2 dx', '∫ ln(x) dx'],
     'نهايات': ['lim x->2 (x^2 - 4)/(x - 2)', 'lim x->0 sin(x)/x', 'lim x->Infinity (3x^2 + 1)/(x^2 - 5)', 'lim x->1 (x^3 - 1)/(x - 1)'],
     'تحليل وتبسيط': ['حلل x^2 - 9', 'حلل 2x^2 + 7x + 3', 'حلل x^3 - 6x^2 + 11x - 6', 'فك (x + 3)^2', 'بسط (x^2 - 1)/(x - 1)', 'حلل 360'],
+    'القسمة المطوّلة': ['قسمة مطولة 7584 / 12', 'قسمة مطولة 125 / 8', 'قسمة مطولة 1000 / 7', 'قسمة مطولة 45.6 / 1.2', 'قسمة مطولة (x^3 - 6x^2 + 11x - 6)/(x - 1)', 'قسمة مطولة (2x^3 + 3x^2 - 5)/(x + 2)', 'قسمة مطولة (x^4 - 1)/(x^2 + 1)'],
     'كسور وعمليات': ['2/3 + 5/6', '3 + 4 * (6 - 2)^2', '(3/4) / (9/8)', '15% * 240', 'gcd(24, 36)'],
     'مصفوفات': ['[[2,1],[5,3]]', '[[1,2,3],[0,1,4],[5,6,0]]'],
     'إحصاء': ['4, 8, 15, 16, 23, 42', '12, 15, 11, 18, 15, 20, 15'],
