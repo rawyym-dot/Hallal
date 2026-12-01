@@ -1,7 +1,7 @@
 /* حلّال — الواجهة */
 (function () {
   'use strict';
-  const VERSION = '1.2.0';
+  const VERSION = '1.3.0';
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const APP = $('#app');
@@ -655,7 +655,7 @@
         const r = await OCR.readImage(c, L.progress);
         L.close();
         cropImg = c.toDataURL('image/jpeg', 0.85);
-        go('review', { text: r.text, from: 'camera' });
+        go('review', { text: r.text, from: 'camera', free: r.free, word: r.word, topic: r.topic, numbers: r.numbers });
       } catch (e) { L.close(); console.error(e); toast('مقدرتش أقرا الصورة. جرّب صورة أوضح أو اكتبها بنفسك'); go('review', { text: '', from: 'camera' }); }
     };
   };
@@ -669,20 +669,32 @@
   }
 
   views.review = (el, p) => {
+    const topic = p.topic;
     el.innerHTML = top('راجع المسألة') + `<div class="pad">
-      ${p.from === 'camera' && cropImg ? '<div class="card" style="padding:8px"><img src="' + cropImg + '" alt="الصورة" style="width:100%;border-radius:12px;display:block"></div>' : ''}
-      <div class="card" style="font-size:14px;color:var(--ink2)">${p.text ? 'ده اللي قريته. اتأكد إنه مطابق للمسألة وعدّل أي رمز غلط قبل الحل.' : 'مقدرتش أقرا حاجة واضحة. اكتب المسألة بنفسك أو جرّب تاني.'}</div>
-      <div class="editor"><textarea id="r-t" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="النص المقروء"></textarea><div class="preview ltr" id="r-pv"></div></div>
+      ${p.from === 'camera' && cropImg ? '<div class="card" style="padding:8px"><img src="' + cropImg + '" alt="الصورة" style="width:100%;max-height:34vh;object-fit:contain;border-radius:12px;display:block"></div>' : ''}
+      ${p.word ? `<div class="tips" style="margin-top:0;margin-bottom:12px"><h3>${IC.bulb} دي مسألة كلامية${topic ? ' عن ' + esc(topic.label.replace(/^(أداة|قوانين|قسم) /, '')) : ''}</h3>
+        <div style="font-size:14px">حلّال بيقرا المعادلات والأرقام من الصورة، لكن مش بيفهم الكلام والرسومات (زي الدوائر والأشكال) من غير نت. ${topic ? 'افتح الأداة المناسبة واكتب فيها الأرقام دي:' : 'اكتب المعادلة بنفسك، أو اختار القانون المناسب من الفيزياء أو الكيمياء.'}</div>
+        ${p.numbers && p.numbers.length ? '<div class="chips ltr" style="margin-top:8px">' + p.numbers.map(n => '<span class="chip">' + esc(n) + '</span>').join('') + '</div>' : ''}
+        ${topic ? '<button class="primary" id="r-topic" style="margin-top:10px">افتح ' + esc(topic.label) + '</button>' : ''}
+        <details style="margin-top:10px"><summary style="cursor:pointer;font-size:13px;font-weight:700">النص اللي اتقرا من الصورة</summary><div class="ltr" style="white-space:pre-wrap;font-size:13px;margin-top:6px;text-align:left">${esc(p.free || '')}</div></details></div>` : ''}
+      <div class="card" style="font-size:14px;color:var(--ink2)" id="r-msg"></div>
+      <div class="editor"><textarea id="r-t" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="النص المقروء" placeholder="${p.word ? 'لو فيه معادلة في المسألة اكتبها هنا' : ''}"></textarea><div class="preview ltr" id="r-pv"></div></div>
       <div class="chips" style="margin-top:10px">${['^', '(', ')', '/', '*', '=', 'x', 'sqrt(', '∫ ', 'مشتقة ', ' dx'].map(k => '<button class="chip" data-k="' + esc(k) + '">' + esc(k.trim()) + '</button>').join('')}</div>
       <div style="height:12px"></div><button class="primary" id="r-go">حُلّ خطوة بخطوة</button>
       <div class="grid2" style="margin-top:10px"><button class="secondary" id="r-again">${p.from === 'draw' ? IC.pen + ' اكتب تاني' : IC.cam + ' صوّر تاني'}</button><button class="secondary" id="r-kb">${IC.kbd} لوحة المفاتيح</button></div></div>`;
     const ta = $('#r-t', el); ta.value = p.text || '';
-    const upd = () => { $('#r-pv', el).innerHTML = ta.value.trim() ? km(previewTex(ta.value), true) : ''; };
+    const upd = () => {
+      const v = ta.value.trim(), ok = v && (OCR.parses(Core.digitsToLatin(v)) || /^(مشتقة|∫|lim|حلل|فك|بسط|تكامل|نهاية)/.test(v) || Chem.looksChemical(v));
+      $('#r-pv', el).innerHTML = v && ok ? km(previewTex(ta.value), true) : '';
+      $('#r-msg', el).innerHTML = !v ? (p.word ? 'مالقيتش معادلة جاهزة في الصورة.' : 'مقدرتش أقرا حاجة واضحة. قرّب الكاميرا من المعادلة بس، أو اكتبها بنفسك.') : ok ? 'ده اللي قريته. اتأكد إنه مطابق للمسألة وعدّل أي رمز غلط قبل الحل.' : '<span style="color:var(--bad);font-weight:700">النص ده مش معادلة مفهومة.</span> صلّحه هنا، أو صوّر المعادلة لوحدها من قريب.';
+      $('#r-go', el).disabled = !ok;
+    };
     ta.oninput = upd; upd();
     $$('[data-k]', el).forEach(b => b.onclick = () => { const s = ta.selectionStart ?? ta.value.length; ta.value = ta.value.slice(0, s) + b.dataset.k + ta.value.slice(s); ta.focus(); ta.setSelectionRange(s + b.dataset.k.length, s + b.dataset.k.length); upd(); });
     $('#r-go', el).onclick = () => { const t = ta.value.replace(/□/g, '').trim(); if (t) solveAndShow(t); else toast('اكتب المسألة الأول'); };
     $('#r-again', el).onclick = () => go(p.from === 'draw' ? 'draw' : 'camera', {}, true);
     $('#r-kb', el).onclick = () => go('input', { text: ta.value });
+    const tb = $('#r-topic', el); if (tb) tb.onclick = () => go(topic.view, topic.params || {});
   };
 
   /* ================= الكتابة بخط اليد ================= */

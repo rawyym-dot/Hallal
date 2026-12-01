@@ -23,6 +23,7 @@
   async function setMode(m) {
     if (mode === m) return;
     if (m === 'line' || m === 'block') await worker.setParameters({ tessedit_pageseg_mode: m === 'line' ? '7' : '6', tessedit_char_whitelist: '0123456789xyzabcnt+-=*/^().,<>[]|%!:' , preserve_interword_spaces: '1' });
+    if (m === 'free') await worker.setParameters({ tessedit_pageseg_mode: '3', tessedit_char_whitelist: '', preserve_interword_spaces: '0' });
     if (m === 'glyphs') await worker.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789xyabcnt()/' });
     mode = m;
   }
@@ -146,8 +147,50 @@
     let txt = '';
     try { txt = fromSymbols(res.data); } catch (e) { txt = ''; }
     if (!txt.trim()) txt = res.data.text || '';
-    return { text: OCR.cleanText(txt), confidence: res.data.confidence, image: pre };
+    let text = OCR.cleanText(txt);
+    // قراءة تانية من غير قيود عشان نعرف لو الصورة فيها كلام (مسألة كلامية أو رسمة)
+    let free = '';
+    try { await setMode('free'); const r2 = await worker.recognize(OCR.gray(canvas, block ? 1100 : 220)); free = (r2.data.text || '').replace(/[ \t]+/g, ' ').trim(); } catch (e) { free = ''; }
+    const words = (free.match(/[A-Za-z]{3,}/g) || []).filter(w => !/^(sin|cos|tan|log|sqrt|lim)$/i.test(w));
+    const word = words.length >= 4;
+    const topic = OCR.topic(free);
+    if (word) { const m = OCR.extractMath(free); text = m || (parses(text) ? text : ''); }
+    const numbers = word ? [...new Set((free.match(/\d+(?:\.\d+)?/g) || []))].slice(0, 16) : [];
+    return { text, confidence: res.data.confidence, image: pre, free: word ? free : '', word, topic, numbers };
   };
+
+  /** نطلّع سطر معادلة من وسط كلام */
+  OCR.extractMath = function (free) {
+    const cands = [];
+    for (const line of free.split(/\n+/)) {
+      const ms = line.match(/[0-9xyz()+\-−*/^=.,\s²³]{5,}/g) || [];
+      for (let m of ms) { m = OCR.cleanText(m); if (/[=<>]/.test(m) && /[0-9xyz]/.test(m) && parses(m)) cands.push(m); }
+    }
+    return cands.sort((a, b) => b.length - a.length)[0] || '';
+  };
+  /** نخمّن موضوع المسألة من الكلام */
+  OCR.topic = function (t) {
+    const s = String(t || '').toLowerCase();
+    const T = [
+      [/resist|circuit|ohm|Ω|series|parallel|bridge|wheatstone|equivalent/, { view: 'circuit', label: 'أداة الدوائر الكهربية' }],
+      [/capacit|farad/, { view: 'circuit', params: { c: { kind: 'C', from: 'A', to: 'B', items: [{ a: 'A', b: 'C', v: '' }, { a: 'C', b: 'B', v: '' }] } }, label: 'أداة الدوائر (مكثفات)' }],
+      [/current|voltage|volt|ampere|charge|coulomb|power dissipat/, { view: 'physcat', params: { cat: 'الكهرباء' }, label: 'قوانين الكهرباء' }],
+      [/velocity|speed|accelerat|displacement|distance|projectile|free fall|motion/, { view: 'physcat', params: { cat: 'الحركة' }, label: 'قوانين الحركة' }],
+      [/force|newton|friction|weight|mass of|spring|torque/, { view: 'physcat', params: { cat: 'القوى وقوانين نيوتن' }, label: 'قوانين القوى' }],
+      [/energy|work done|kinetic|potential|power/, { view: 'physcat', params: { cat: 'الشغل والطاقة' }, label: 'قوانين الشغل والطاقة' }],
+      [/pressure|density|fluid|buoyan/, { view: 'physcat', params: { cat: 'الضغط والموائع' }, label: 'قوانين الضغط والموائع' }],
+      [/heat|temperature|specific heat|thermal/, { view: 'physcat', params: { cat: 'الحرارة' }, label: 'قوانين الحرارة' }],
+      [/gas|boyle|charles/, { view: 'physcat', params: { cat: 'الغازات' }, label: 'قوانين الغازات' }],
+      [/wave|frequency|wavelength|lens|refract|pendulum/, { view: 'physcat', params: { cat: 'الموجات والضوء' }, label: 'قوانين الموجات والضوء' }],
+      [/mole|molar|balance|reaction|compound|ph\b|concentration/, { view: 'chem', label: 'قسم الكيمياء' }],
+      [/area|perimeter|volume|triangle|circle|radius|rectangle|cylinder|sphere|cone/, { view: 'physics', params: { geo: 1 }, label: 'الهندسة والأشكال' }],
+      [/derivative|differentiat/, { view: 'input', params: { mcat: 'تفاضل', text: '' }, label: 'التفاضل' }],
+      [/integra/, { view: 'input', params: { mcat: 'تكامل', text: '' }, label: 'التكامل' }]
+    ];
+    for (const [re, v] of T) if (re.test(s)) return v;
+    return null;
+  };
+  OCR.parses = (t) => parses(t);
 
   /* ---------- خط اليد: تقسيم الضربات لرموز ---------- */
   const bbox = (pts) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of pts) { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; } return { x0, y0, x1, y1, w: x1 - x0, h: y1 - y0, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 }; };
