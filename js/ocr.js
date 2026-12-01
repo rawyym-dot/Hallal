@@ -22,7 +22,7 @@
 
   async function setMode(m) {
     if (mode === m) return;
-    if (m === 'line' || m === 'block') await worker.setParameters({ tessedit_pageseg_mode: m === 'line' ? '7' : '6', tessedit_char_whitelist: '0123456789xyzabcnt+-=*/^().,<>[]|%!:' , preserve_interword_spaces: '1' });
+    if (m === 'line' || m === 'block') await worker.setParameters({ tessedit_pageseg_mode: m === 'line' ? '7' : '6', tessedit_char_whitelist: '0123456789abcdefghkmnpqrstuvwxyz+-=*/^().,<>[]|!:' , preserve_interword_spaces: '1' });
     if (m === 'sparse') await worker.setParameters({ tessedit_pageseg_mode: '11', tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.Ω', preserve_interword_spaces: '0' });
     if (m === 'free') await worker.setParameters({ tessedit_pageseg_mode: '3', tessedit_char_whitelist: '', preserve_interword_spaces: '0' });
     if (m === 'glyphs') await worker.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789xyabcnt()/' });
@@ -124,10 +124,206 @@
   function parses(t) {
     try {
       const n = Core.normalize(t); if (!n || /[\[\]]/.test(n)) return false;
+      // كلمات طويلة = كلام مش معادلة
+      if (String(t).replace(/sqrt|asin|acos|atan|sinh|cosh|tanh|log10|cbrt/gi, '').match(/[a-z]{4,}/i)) return false;
       const parts = n.split(/\n|;/);
       return parts.every(x => { const c = HallalAlg.splitCmp(x); if (c) { math.parse(c.l); math.parse(c.r); return c.l.trim() && c.r.trim(); } math.parse(x); return true; });
     } catch (e) { return false; }
   }
+
+
+  /* ---------- قراءة الكسور المطبوعة: نلاقي خط الكسر ونقرا البسط والمقام لوحدهم ---------- */
+  function components(cv) {
+    const W = cv.width, H = cv.height, d = cv.getContext('2d').getImageData(0, 0, W, H).data;
+    const ink = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) ink[i] = d[i * 4] < 128 ? 1 : 0;
+    const lab = new Int32Array(W * H).fill(-1), comps = [];
+    const st = [];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x; if (!ink[i] || lab[i] >= 0) continue;
+      const c = { x0: x, y0: y, x1: x, y1: y, n: 0 }, id = comps.length; comps.push(c);
+      st.push(i); lab[i] = id;
+      while (st.length) {
+        const j = st.pop(), jx = j % W, jy = (j / W) | 0; c.n++;
+        if (jx < c.x0) c.x0 = jx; if (jx > c.x1) c.x1 = jx; if (jy < c.y0) c.y0 = jy; if (jy > c.y1) c.y1 = jy;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const nx = jx + dx, ny = jy + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+          const k = ny * W + nx; if (ink[k] && lab[k] < 0) { lab[k] = id; st.push(k); }
+        }
+      }
+    }
+    comps.forEach((c, i) => { c.id = i; });
+    components.lab = lab; components.W = W;
+    return comps.filter(c => c.n >= 4).map(c => Object.assign(c, { w: c.x1 - c.x0 + 1, h: c.y1 - c.y0 + 1, cx: (c.x0 + c.x1) / 2, cy: (c.y0 + c.y1) / 2 }));
+  }
+
+  OCR.structured = async function (canvas) {
+    const workH = Math.min(700, Math.max(260, canvas.height));
+    const bin = OCR.preprocess(canvas, workH);
+    const sc = canvas.height / bin.height;
+    // نشيل الإطار/الخلفية لو الصورة كلها اتحسبت مكوّن واحد كبير
+    const BW = bin.width, BH = bin.height;
+    const bdat = bin.getContext('2d').getImageData(0, 0, BW, BH).data;
+    const inkAt = (x, y) => bdat[(y * BW + x) * 4] < 128;
+    const isPlus = (c) => {
+      if (c.w < 5 || c.h < 5 || c.w / c.h < 0.6 || c.w / c.h > 1.6) return false;
+      let center = 0, corner = 0, nc = 0, nk = 0;
+      for (let y = c.y0; y <= c.y1; y++) for (let x = c.x0; x <= c.x1; x++) {
+        const fx = (x - c.x0) / c.w, fy = (y - c.y0) / c.h;
+        const inBand = Math.abs(fx - 0.5) < 0.15 || Math.abs(fy - 0.5) < 0.15;
+        const inCorner = (fx < 0.3 || fx > 0.7) && (fy < 0.3 || fy > 0.7);
+        if (inBand) { nc++; if (inkAt(x, y)) center++; } else if (inCorner) { nk++; if (inkAt(x, y)) corner++; }
+      }
+      return center / nc > 0.35 && corner / Math.max(1, nk) < 0.04;
+    };
+    let comps = components(bin).filter(c => !(c.w > BW * 0.6 || c.h > BH * 0.6) && !((c.x0 <= 1 || c.y0 <= 1 || c.x1 >= BW - 2 || c.y1 >= BH - 2) && c.n > 30));
+    if (comps.length < 3) return null;
+    const hs = comps.map(c => c.h).filter(h => h > 3).sort((a, b) => a - b);
+    const charH = hs[Math.floor(hs.length / 2)] || 20;
+    const barLike = (c) => c.h <= Math.max(4, charH * 0.4) && c.w >= Math.max(charH * 0.7, c.h * 4) && c.n / (c.w * c.h) > 0.5;
+    // نلزق أجزاء الحرف الواحد اللي اتقطعت (زي 5 أو i في الخطوط الرفيعة)
+    for (let changed = true; changed;) {
+      changed = false;
+      for (let i = 0; i < comps.length && !changed; i++) for (let j = i + 1; j < comps.length; j++) {
+        const a = comps[i], b = comps[j];
+        if (barLike(a) || barLike(b)) continue;
+        const ov = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), gap = Math.max(a.y0, b.y0) - Math.min(a.y1, b.y1);
+        if (ov > Math.min(a.w, b.w) * 0.6 && gap < charH * 0.25) {
+          const m = { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1), n: a.n + b.n, id: a.id, ids: (a.ids || [a.id]).concat(b.ids || [b.id]) };
+          Object.assign(m, { w: m.x1 - m.x0 + 1, h: m.y1 - m.y0 + 1, cx: (m.x0 + m.x1) / 2, cy: (m.y0 + m.y1) / 2 });
+          comps.splice(j, 1); comps[i] = m; changed = true; break;
+        }
+      }
+    }
+    const fracs = [];
+    for (const b of comps.filter(barLike).sort((p, q) => q.w - p.w)) {
+      const inX = (c) => c.cx > b.x0 && c.cx < b.x1;
+      const above = comps.filter(c => c !== b && !barLike(c) && inX(c) && c.y1 <= b.y0 + 1 && b.y0 - c.y1 < charH * 2.2);
+      const below = comps.filter(c => c !== b && !barLike(c) && inX(c) && c.y0 >= b.y1 - 1 && c.y0 - b.y1 < charH * 2.2);
+      if (above.length && below.length) fracs.push(b);
+    }
+    await OCR.init();
+    const cropOf = (x0, y0, x1, y1, pad, white) => {
+      const X0 = Math.max(0, (x0 - pad) * sc), Y0 = Math.max(0, (y0 - pad) * sc), X1 = Math.min(canvas.width, (x1 + 1 + pad) * sc), Y1 = Math.min(canvas.height, (y1 + 1 + pad) * sc);
+      const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(X1 - X0)); cv.height = Math.max(1, Math.round(Y1 - Y0));
+      const cx = cv.getContext('2d'); cx.drawImage(canvas, X0, Y0, cv.width, cv.height, 0, 0, cv.width, cv.height);
+      if (white) { cx.fillStyle = '#fff'; for (const c of white) cx.fillRect((c.x0 - 1) * sc - X0, (c.y0 - 1) * sc - Y0, (c.w + 2) * sc, (c.h + 2) * sc); }
+      return { cv, X0 };
+    };
+    const LAB = components.lab, LW = components.W;
+    /** صورة فيها المكوّنات دي بس (من غير الجيران) */
+    const glyph = (set) => {
+      const x0 = Math.min(...set.map(c => c.x0)), y0 = Math.min(...set.map(c => c.y0)), x1 = Math.max(...set.map(c => c.x1)), y1 = Math.max(...set.map(c => c.y1));
+      const w = x1 - x0 + 1, h = y1 - y0 + 1, k = 56 / Math.max(h, w * 0.6, 8), pad = Math.round(28);
+      const cv = document.createElement('canvas'); cv.width = Math.round(w * k) + pad * 2; cv.height = Math.round(h * k) + pad * 2;
+      const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.fillStyle = '#000';
+      const ids = new Set(set.flatMap(c => c.ids || [c.id]));
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (ids.has(LAB[y * LW + x])) cx.fillRect(pad + (x - x0) * k, pad + (y - y0) * k, k + 0.6, k + 0.6);
+      // تنعيم بسيط
+      const out = document.createElement('canvas'); out.width = cv.width; out.height = cv.height; const ox = out.getContext('2d'); ox.filter = 'blur(1px)'; ox.drawImage(cv, 0, 0);
+      return out;
+    };
+    const recogG = async (cv, wl) => {
+      let best = { t: '', conf: -1 };
+      for (const psm of ['10', '8']) {
+        await worker.setParameters({ tessedit_pageseg_mode: psm, tessedit_char_whitelist: wl }); mode = null;
+        const r = await worker.recognize(cv);
+        const t = (r.data.text || '').replace(/\s/g, '');
+        if (t && r.data.confidence > best.conf) best = { t, conf: r.data.confidence };
+      }
+      return best;
+    };
+    const recog = async (cv, psm, wl) => {
+      await worker.setParameters({ tessedit_pageseg_mode: psm, tessedit_char_whitelist: wl }); mode = null;
+      const k0 = 64 / Math.max(1, charH * sc);
+      let best = null, bs = -1;
+      for (const k of psm === '10' ? [k0, k0 * 0.7, k0 * 1.4] : [k0, k0 * 1.5, k0 * 0.75]) {
+        const g = OCR.gray(cv, cv.height * k);
+        const r = await worker.recognize(g, {}, { text: true, blocks: true });
+        const syms = [];
+        for (const bl of r.data.blocks || []) for (const pg of bl.paragraphs || []) for (const l of pg.lines || []) for (const w of l.words || []) for (const sy of w.symbols || []) syms.push({ t: sy.text, x: (sy.bbox.x0 + sy.bbox.x1) / 2 / k, y1: sy.bbox.y1 / k, h: (sy.bbox.y1 - sy.bbox.y0) / k });
+        const t = OCR.cleanText(syms.map(q => q.t).join(''));
+        const s2 = r.data.confidence + (parses(t.replace(/=$/, '=0')) ? 25 : 0) + Math.min(t.length, 12);
+        if (t && s2 > bs) { bs = s2; best = { syms, t, conf: r.data.confidence }; }
+      }
+      return best || { syms: [], t: '', conf: 0 };
+    };
+    const WL = '0123456789abcdefghkmnpqrstuvwxyz+-=*/().,<>';
+    const readBox = async (set) => {
+      if (!set.length) return '';
+      const x0 = Math.min(...set.map(c => c.x0)), y0 = Math.min(...set.map(c => c.y0)), x1 = Math.max(...set.map(c => c.x1)), y1 = Math.max(...set.map(c => c.y1));
+      const bars = set.filter(barLike);
+      if (bars.length === set.length) return bars.length >= 2 ? '=' : '-';
+      if (set.length === 1) {
+        const c = set[0];
+        if (isPlus(c)) return '+';
+        const gl = glyph([c]);
+        const d = await recogG(gl, '0123456789'), l = await recogG(gl, 'abcdefghkmnpqrstuvwxyz+-=()');
+        const pick = d.t.length === 1 && d.conf + 15 >= l.conf ? d.t : (l.t.length === 1 ? l.t : d.t);
+        return pick || '?';
+      }
+      // الأسس: مكوّنات صغيرة فوق خط القاعدة
+      const nb = set.filter(c => !barLike(c));
+      const base = Math.max(...nb.map(c => c.y1)), maxH = Math.max(...nb.map(c => c.h));
+      const onBase = nb.filter(c => c.y1 >= base - maxH * 0.18).map(c => c.h).sort((p, q) => p - q);
+      const refH = onBase.length ? onBase[Math.floor(onBase.length / 2)] : charH;
+      const sups = nb.filter(c => c.h > refH * 0.3 && c.y1 < base - refH * 0.35 && c.cy < base - refH * 0.6 && nb.some(o => o !== c && o.x1 <= c.x0 + refH * 0.35 && o.x1 >= c.x0 - refH * 0.9 && o.y1 >= base - refH * 0.3));
+      const { cv, X0 } = cropOf(x0, y0, x1, y1, charH * 0.5, sups);
+      const r = await recog(cv, '7', WL);
+      if (!sups.length) return r.t;
+      // نجمع الأسس المتجاورة ونقراها
+      const groups = []; for (const c of sups.slice().sort((p, q) => p.x0 - q.x0)) { const g = groups[groups.length - 1]; if (g && c.x0 - Math.max(...g.map(q => q.x1)) < charH * 0.5) g.push(c); else groups.push([c]); }
+      const items = r.syms.map(q => ({ x: q.x + X0, t: q.t }));
+      for (const g of groups) {
+        const gx0 = Math.min(...g.map(q => q.x0)), gy0 = Math.min(...g.map(q => q.y0)), gx1 = Math.max(...g.map(q => q.x1)), gy1 = Math.max(...g.map(q => q.y1));
+        const rr = g.length === 1 && isPlus(g[0]) ? { t: '+' } : await recogG(glyph(g), '0123456789nxy+-');
+        const t = (rr.t || '').replace(/\s/g, '');
+        if (!/^[0-9nxy+\-]{1,3}$/.test(t)) { items.push({ x: gx0 * sc, t: t }); continue; }
+        items.push({ x: gx0 * sc, t: '^' + (t.length > 1 ? '(' + t + ')' : t) });
+      }
+      // نرجّع مكان كل رمز بإحداثيات الصورة الأصلية
+      const out = items.sort((p, q) => p.x - q.x).map(it => it.t).join('');
+      return OCR.cleanText(out);
+    };
+    const build = async (set) => {
+      const fs = fracs.filter(b => set.includes(b)).sort((p, q) => q.w - p.w);
+      if (!fs.length) {
+        // نفصل حسب المسافات الكبيرة عشان علامة = تتقري لوحدها
+        const sorted = set.slice().sort((p, q) => p.x0 - q.x0);
+        const groups = []; let g = [];
+        for (const c of sorted) {
+          const isEq = barLike(c);
+          const last = g[g.length - 1];
+          if (last && (barLike(last) !== isEq)) { groups.push(g); g = []; }
+          g.push(c);
+        }
+        if (g.length) groups.push(g);
+        let out = '';
+        for (const gr of groups) out += (out ? ' ' : '') + await readBox(gr);
+        return out.trim();
+      }
+      const b = fs[0];
+      const inX = (c) => c.cx > b.x0 && c.cx < b.x1;
+      const num = set.filter(c => c !== b && inX(c) && c.cy < b.cy);
+      const den = set.filter(c => c !== b && inX(c) && c.cy > b.cy);
+      const left = set.filter(c => c !== b && c.cx <= b.x0);
+      const right = set.filter(c => c !== b && c.cx >= b.x1);
+      const L = await build(left), Nn = await build(num), D = await build(den), Rr = await build(right);
+      const wrap = (t) => /^[\w.]+$/.test(t) ? t : '(' + t + ')';
+      return [L, wrap(Nn) + '/' + wrap(D), Rr].filter(Boolean).join(' ');
+    };
+    // نقسم لسطور لو الصورة فيها أكتر من سطر (فراغ كبير بالعرض)
+    const rows = [];
+    for (const c of comps.slice().sort((p, q) => p.y0 - q.y0)) {
+      const r = rows[rows.length - 1];
+      if (r && c.y0 <= r.y1 + charH * 0.8) { r.items.push(c); r.y1 = Math.max(r.y1, c.y1); }
+      else rows.push({ y1: c.y1, items: [c] });
+    }
+    const lines = [];
+    for (const r of rows) { const t = await build(r.items); if (t) lines.push(t); }
+    const txt = lines.join('\n');
+    mode = null;
+    return txt.split('\n').map(l => OCR.cleanText(l.replace(/\s*([=+\-])\s*/g, ' $1 '))).join('\n');
+  };
 
   /** يقرا صورة مسألة (كانفاس مقصوص) */
   OCR.readImage = async function (canvas, onProgress) {
@@ -149,13 +345,19 @@
     try { txt = fromSymbols(res.data); } catch (e) { txt = ''; }
     if (!txt.trim()) txt = res.data.text || '';
     let text = OCR.cleanText(txt);
+    try {
+      const st = await OCR.structured(canvas);
+      // النسخة اللي بتفهم مكان الرموز (الكسور والأسس) أدق لو طلعت معادلة سليمة
+      if (st && parses(st)) text = st; else if (st && !parses(text) && /\//.test(st)) text = st;
+    } catch (e) { console.warn(e); }
     // قراءة تانية من غير قيود عشان نعرف لو الصورة فيها كلام (مسألة كلامية أو رسمة)
     let free = '';
     try { await setMode('free'); const r2 = await worker.recognize(OCR.gray(canvas, block ? 1100 : 220)); free = (r2.data.text || '').replace(/[ \t]+/g, ' ').trim(); } catch (e) { free = ''; }
-    const words = (free.match(/[A-Za-z]{3,}/g) || []).filter(w => !/^(sin|cos|tan|log|sqrt|lim)$/i.test(w));
-    const word = words.length >= 4;
+    const words = (free.match(/\b[A-Za-z]{3,}\b/g) || []).filter(w => !/^(sin|cos|tan|log|sqrt|lim)$/i.test(w) && /[aeiouAEIOU]/.test(w) && !/(.)\1\1/.test(w));
     const topic = OCR.topic(free);
-    if (word) { const m = OCR.extractMath(free); text = m || (parses(text) ? text : ''); }
+    // لو قرينا معادلة سليمة، الصورة مش مسألة كلامية (حتى لو حواليها كلام)
+    const word = (words.length >= 4 && !parses(text)) || (!!topic && words.length >= 3);
+    if (word) { const m = OCR.extractMath(free); text = m || (/=/.test(text) && parses(text) ? text : ''); }
     const numbers = word ? [...new Set((free.match(/\d+(?:\.\d+)?/g) || []))].slice(0, 16) : [];
     return { text, confidence: res.data.confidence, image: pre, free: word ? free : '', word, topic, numbers };
   };

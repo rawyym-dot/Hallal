@@ -165,6 +165,9 @@
       if (vars.length > 1) {
         const lin = literalLinear(E, cmp, v);
         if (lin) return lin;
+        const q = literalQuadratic(E, cmp, v);
+        if (q) return q;
+        return { ok: false, error: 'المعادلة فيها أكتر من متغير (' + vars.join('، ') + ')، ومحتاج قيم للمتغيرات التانية عشان أحلها. اكتب قيمهم بدل الحروف، أو اكتب المعادلة بمتغير واحد.' };
       }
       const res = A().solveEqStr(s, v);
       if (res) { res.inputTex = guessTex(s, true); return res; }
@@ -201,6 +204,32 @@
     s = s.trim(); let depth = 0;
     for (let i = 0; i < s.length; i++) { const c = s[i]; if (c === '(') depth++; else if (c === ')') depth--; else if (c === '/' && depth === 0) { const a = s.slice(0, i).trim(), b = s.slice(i + 1).trim(); const un = (x) => (x.startsWith('(') && C.matchParen(x, 0) === x.length - 1 ? x.slice(1, -1) : x); return a && b ? [un(a), un(b)] : null; } }
     return null;
+  }
+
+  function literalQuadratic(E, cmp, v) {
+    try {
+      let Pn = E, den = null;
+      try { const r = math.rationalize(E, {}, true); if (r && r.numerator) { Pn = r.numerator; den = r.denominator || null; } } catch (e) { /* */ }
+      const d1 = math.derivative(Pn, v), d2 = math.derivative(d1, v), d3 = math.simplify(math.derivative(d2, v));
+      if (!(d3.isConstantNode && d3.value === 0)) return null;
+      const A = math.simplify(math.parse('(' + d2.toString() + ')/2'));
+      if (C.vars(A).includes(v) || (A.isConstantNode && A.value === 0)) return null;
+      const at0 = (n) => math.simplify(n.transform(q => q.isSymbolNode && q.name === v ? new math.ConstantNode(0) : q));
+      const B = at0(d1), Cc = at0(Pn);
+      const D = math.simplify(math.parse('(' + B + ')^2 - 4*(' + A + ')*(' + Cc + ')'));
+      const sol = (sg) => C.simplify('(-(' + B + ') ' + sg + ' sqrt(' + D + '))/(2*(' + A + '))');
+      const T = C.tex;
+      const steps = [];
+      if (den) steps.push({ t: 'نضرب الطرفين في المقام ونجمع كل الحدود في طرف واحد:', m: T(math.simplify(Pn)) + ' = 0' });
+      steps.push({ t: 'دي معادلة تربيعية في ' + v + '، نرتّبها على الصورة a' + v + '² + b' + v + ' + c = 0:', m: '\\left(' + T(A) + '\\right)' + v + '^2 + \\left(' + T(B) + '\\right)' + v + ' + \\left(' + T(Cc) + '\\right) = 0' });
+      steps.push({ t: 'المميّز:', m: '\\Delta = b^2 - 4ac = ' + T(D) });
+      steps.push({ t: 'بالقانون العام:', m: v + ' = \\frac{-b \\pm \\sqrt{\\Delta}}{2a} = \\frac{' + T(math.simplify('-(' + B + ')')) + ' \\pm \\sqrt{' + T(D) + '}}{' + T(math.simplify('2*(' + A + ')')) + '}' });
+      if (den) steps.push({ t: 'شرط: المقام مايساويش صفر:', m: T(den) + ' \\ne 0' });
+      return { kind: 'literal', kindAr: 'معادلة حرفية تربيعية (بدلالة ' + v + ')', inputTex: T(C.parse(cmp.l)) + ' = ' + T(C.parse(cmp.r)),
+        answer: [v + ' = \\frac{' + T(math.simplify('-(' + B + ')')) + ' \\pm \\sqrt{' + T(D) + '}}{' + T(math.simplify('2*(' + A + ')')) + '}'],
+        methods: [{ name: 'القانون العام', steps }],
+        tips: ['الحروف التانية بنعاملها كأنها أرقام ثابتة.', 'لو عايز قيمة رقمية، عوّض بقيم الحروف التانية واكتب المعادلة تاني.'], similar: ['a*x^2 + b*x + c = 0', 'x^2 - 2*m*x + m^2 - 1 = 0'] };
+    } catch (e) { return null; }
   }
 
   function literalLinear(E, cmp, v) {

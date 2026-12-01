@@ -111,7 +111,7 @@
       let t = node.toTex(TEX_OPTS);
       t = t.replace(/\\mathrm\{log10\}\\left\(/g, '\\log\\left(')
            .replace(/\\log_\{10\}/g, '\\log')
-           .replace(/~/g, '').replace(/10\^\{\+/g, '10^{')
+           .replace(/\\mathrm\{([a-zA-Z])\}/g, '$1').replace(/~/g, '').replace(/10\^\{\+/g, '10^{')
            .replace(/(\d)\s*\\cdot\s*(?=\{?\s*[a-zA-Z\\(])/g, '$1 ')
            .replace(/\\cdot\s*-\s*1(?![0-9])/g, '\\cdot(-1)')
            .replace(/\}\s*\\cdot\s*(?=\{?[a-zA-Z]|\\(?:sin|cos|tan|ln|log|sqrt|left|e))/g, '} ')
