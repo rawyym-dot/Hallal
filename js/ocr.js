@@ -23,6 +23,7 @@
   async function setMode(m) {
     if (mode === m) return;
     if (m === 'line' || m === 'block') await worker.setParameters({ tessedit_pageseg_mode: m === 'line' ? '7' : '6', tessedit_char_whitelist: '0123456789xyzabcnt+-=*/^().,<>[]|%!:' , preserve_interword_spaces: '1' });
+    if (m === 'sparse') await worker.setParameters({ tessedit_pageseg_mode: '11', tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.Ω', preserve_interword_spaces: '0' });
     if (m === 'free') await worker.setParameters({ tessedit_pageseg_mode: '3', tessedit_char_whitelist: '', preserve_interword_spaces: '0' });
     if (m === 'glyphs') await worker.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789xyabcnt()/' });
     mode = m;
@@ -64,13 +65,13 @@
   };
 
   /** رمادي + شد التباين + تكبير (من غير عتبة) */
-  OCR.gray = function (src, targetH = 1100) {
+  OCR.gray = function (src, targetH = 1100, minCh) {
     const k = Math.min(4, targetH / src.height);
     const W = Math.round(src.width * k), H = Math.round(src.height * k);
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const ctx = cv.getContext('2d', { willReadFrequently: true }); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(src, 0, 0, W, H);
     const img = ctx.getImageData(0, 0, W, H), d = img.data, hist = new Array(256).fill(0);
-    for (let i = 0; i < d.length; i += 4) { const g = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]); d[i] = g; hist[g]++; }
+    for (let i = 0; i < d.length; i += 4) { const g = minCh ? Math.min(d[i], d[i + 1], d[i + 2]) : Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]); d[i] = g; hist[g]++; }
     const n = W * H; let lo = 0, hi = 255, acc = 0;
     for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc > n * 0.01) { lo = i; break; } }
     acc = 0; for (let i = 255; i >= 0; i--) { acc += hist[i]; if (acc > n * 0.01) { hi = i; break; } }
@@ -157,6 +158,34 @@
     if (word) { const m = OCR.extractMath(free); text = m || (parses(text) ? text : ''); }
     const numbers = word ? [...new Set((free.match(/\d+(?:\.\d+)?/g) || []))].slice(0, 16) : [];
     return { text, confidence: res.data.confidence, image: pre, free: word ? free : '', word, topic, numbers };
+  };
+
+  /** يقرا الحروف (أسماء النقط) والأرقام (القيم) وأماكنهم من صورة دائرة */
+  OCR.readLabels = async function (canvas, onProgress) {
+    await OCR.init(onProgress);
+    const out = { letters: [], numbers: [] };
+    const add = (t, x, y, h) => {
+      if (/^[A-HKMNPR-Z]$/.test(t)) { if (!out.letters.some(o => o.t === t)) out.letters.push({ t, x, y, h }); }
+      else if (/^\d+(\.\d+)?$/.test(t)) { if (!out.numbers.some(o => o.t === t && Math.hypot(o.x - x, o.y - y) < Math.max(10, h))) out.numbers.push({ t, x, y, h }); }
+    };
+    const maxS = 2600 / Math.max(canvas.width, canvas.height);
+    for (const [psm, k, minCh, wl] of [['11', 3, 1, 0], ['6', 3, 1, 0], ['11', 2, 0, 0], ['6', 4, 0, 0], ['11', 3, 2, 1], ['11', 2, 2, 1]]) {
+      const k2 = Math.min(k, maxS);
+      await worker.setParameters({ tessedit_pageseg_mode: psm, tessedit_char_whitelist: wl ? '0123456789.' : '', preserve_interword_spaces: '0' }); mode = null;
+      const src = minCh === 2 ? OCR.preprocess(canvas, canvas.height * k2) : OCR.gray(canvas, canvas.height * k2, minCh);
+      const r = await worker.recognize(src, {}, { blocks: true });
+      for (const b of r.data.blocks || []) for (const pg of b.paragraphs || []) for (const l of pg.lines || []) for (const w of l.words || []) {
+        let t = (w.text || '').replace(/[ΩQ]$/, '').replace(/[^A-Za-z0-9.]/g, '');
+        if (!t || w.confidence < 30) continue;
+        if (/^[a-z]$/.test(t) && 'cdeb'.includes(t)) t = t.toUpperCase();
+        if (/^[Il|]$/.test(t)) t = '1'; if (t === 'O') t = '0'; if (t === 'S') t = '5';
+        const x = (w.bbox.x0 + w.bbox.x1) / 2 / k2, y = (w.bbox.y0 + w.bbox.y1) / 2 / k2, h = (w.bbox.y1 - w.bbox.y0) / k2;
+        // كلمة طويلة: نشوف لو فيها رقم لوحده
+        if (t.length > 4 && !/^\d/.test(t)) continue;
+        add(t, x, y, h);
+      }
+    }
+    return out;
   };
 
   /** نطلّع سطر معادلة من وسط كلام */

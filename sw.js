@@ -1,6 +1,6 @@
 // حلّال — Service Worker
 // غيّر رقم الإصدار مع كل تحديث للمكتبات (vendor) علشان الكاش القديم يتمسح
-const CACHE = 'hallal-v1.3.0';
+const CACHE = 'hallal-v1.4.0';
 const SHELL = [
   './', './index.html', './manifest.json', './icon-192.png', './icon-512.png',
   './js/core.js', './js/algebra.js', './js/calculus.js', './js/science.js', './js/circuit.js', './js/solver.js', './js/graph.js', './js/hand.js', './js/ocr.js', './js/app.js',

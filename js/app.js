@@ -1,7 +1,7 @@
 /* حلّال — الواجهة */
 (function () {
   'use strict';
-  const VERSION = '1.3.0';
+  const VERSION = '1.4.0';
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const APP = $('#app');
@@ -80,9 +80,9 @@
     const r = v(el, params || {});
     if (typeof r === 'function') cleanup = r;
     $$('[data-back]', el).forEach(b => b.onclick = () => { if (history.state && history.length > 1) history.back(); else go('home', {}, true); });
-    const tab = { home: 'home', history: 'history', tools: 'tools', settings: 'settings' }[name] || (['math', 'physics', 'chem', 'graph', 'input', 'solution', 'draw', 'review', 'crop', 'formula', 'physcat', 'ptable', 'circuit'].includes(name) ? 'home' : 'tools');
+    const tab = { home: 'home', history: 'history', tools: 'tools', settings: 'settings' }[name] || (['math', 'physics', 'chem', 'graph', 'input', 'solution', 'draw', 'review', 'crop', 'formula', 'physcat', 'ptable', 'circuit', 'ctrace'].includes(name) ? 'home' : 'tools');
     $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.go === tab));
-    $('#nav').classList.toggle('hidden', name === 'camera' || name === 'crop');
+    $('#nav').classList.toggle('hidden', name === 'camera' || name === 'crop' || name === 'ctrace');
     window.scrollTo(0, 0);
   }
   window.addEventListener('popstate', (e) => { const st = e.state || { v: 'home', p: {} }; render(st.v, st.p); });
@@ -504,6 +504,7 @@
       const isC = c.kind === 'C', u = isC ? 'µF' : 'Ω';
       el.innerHTML = top('الدوائر الكهربية') + `<div class="pad">
         <div class="card" style="font-size:14px;color:var(--ink2)">سمّي كل نقطة (عقدة) في الدائرة بحرف (A، B، C…)، واكتب كل ${isC ? 'مكثف' : 'مقاومة'}: من أنهي نقطة لأنهي نقطة وقيمتها. السلك اللي من غير مقاومة معناه إن النقطتين نفس النقطة، فاديهم نفس الحرف.</div>
+        <div class="grid2" style="margin-bottom:12px"><button class="obtn" id="cr-cam">${IC.cam} صوّر الدائرة</button><button class="obtn" id="cr-gal">${IC.img} صورة من المعرض</button></div>
         <div class="seg" style="margin-bottom:12px"><button data-k="R" class="${!isC ? 'on' : ''}">مقاومات</button><button data-k="C" class="${isC ? 'on' : ''}">مكثفات</button></div>
         <div class="subh" style="margin-top:0">أمثلة جاهزة</div><div class="chips" style="margin-bottom:12px">${HallalCircuit.presets.map((pr, i) => '<button class="chip" style="direction:rtl" data-pr="' + i + '">' + esc(pr.name) + '</button>').join('')}</div>
         <div class="card"><div class="tbwrap"><table class="tb" style="width:100%" id="cr-t"><tr><th>العنصر</th><th>من</th><th>إلى</th><th>القيمة (${u})</th><th></th></tr>
@@ -523,6 +524,8 @@
       $$('[data-k]', el).forEach(b => b.onclick = () => { sync(); c.kind = b.dataset.k; draw(); });
       $$('[data-pr]', el).forEach(b => b.onclick = () => { c = JSON.parse(JSON.stringify(HallalCircuit.presets[Number(b.dataset.pr)])); draw(); });
       $$('[data-del]', el).forEach(b => b.onclick = () => { sync(); c.items.splice(Number(b.dataset.del), 1); if (!c.items.length) c.items.push({ a: '', b: '', v: '' }); draw(); });
+      $('#cr-cam', el).onclick = () => go('camera', { target: 'circuit' });
+      $('#cr-gal', el).onclick = () => pickImage('circuit');
       $('#cr-add', el).onclick = () => { sync(); const last = c.items[c.items.length - 1]; c.items.push({ a: last ? last.b : 'A', b: '', v: '' }); draw(); const ins = $$('#cr-t input[data-f="b"]', el); ins[ins.length - 1].focus(); };
       $('#cr-go', el).onclick = () => {
         sync();
@@ -533,6 +536,110 @@
       setTimeout(sync, 30);
     };
     draw();
+  };
+
+  /* ================= قراءة الدائرة من صورة ================= */
+  views.ctrace = (el, p) => {
+    if (!traceImg) { go('circuit', {}, true); return; }
+    const st = { nodes: [], edges: [], nums: [], sel: null, del: false, kind: p.kind || 'R', zoom: 1 };
+    const LET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    el.innerHTML = top('اقرا الدائرة من الصورة') + `<div class="pad">
+      <div class="card" style="font-size:13.5px;color:var(--ink2);padding:12px 14px;min-height:132px" id="t-help">بقرا الحروف والأرقام اللي في الصورة…</div>
+      <div class="seg" style="margin-bottom:8px"><button data-k="R" class="${st.kind === 'R' ? 'on' : ''}">مقاومات</button><button data-k="C" class="${st.kind === 'C' ? 'on' : ''}">مكثفات</button><button id="t-del">🗑 وضع الحذف</button><button id="t-zi">＋ تكبير</button><button id="t-zo">－</button></div>
+      <div class="cropwrap" style="padding:8px;background:#fff;overflow:auto"><div id="t-box" style="position:relative;width:100%;margin:0 auto;touch-action:manipulation"><img id="t-img" alt="صورة الدائرة" style="display:block;width:100%;height:auto;user-select:none;-webkit-user-drag:none"><svg id="t-svg" style="position:absolute;inset:0;width:100%;height:100%"></svg></div></div>
+      <div class="altbox hidden" id="t-val" style="margin-top:10px;direction:rtl"></div>
+      <div class="subh">العناصر (<span id="t-n">0</span>)</div><div id="t-list" class="list"></div>
+      <div class="card" style="margin-top:12px"><div class="grid2"><div class="field" style="margin-bottom:0"><label for="t-f">من النقطة</label><select id="t-f" class="ltr"></select></div><div class="field" style="margin-bottom:0"><label for="t-to">إلى النقطة</label><select id="t-to" class="ltr"></select></div></div></div>
+      <button class="primary" id="t-go" disabled>احسب</button>
+      <button class="secondary" id="t-ed" style="margin-top:8px">${IC.edit} افتح في محرر الدائرة</button><div style="height:12px"></div></div>`;
+    const img = $('#t-img', el), svg = $('#t-svg', el);
+    const help = (t) => { $('#t-help', el).innerHTML = t; };
+    const R = () => Math.max(img.naturalWidth, img.naturalHeight) / 60;
+    const nextLetter = () => LET.split('').find(l => !st.nodes.some(n => n.t === l)) || ('N' + st.nodes.length);
+    const draw = () => {
+      const W = img.naturalWidth, H = img.naturalHeight, r = R();
+      svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+      let h = '';
+      st.nums.forEach(n => { h += '<rect x="' + (n.x - n.h * 0.9) + '" y="' + (n.y - n.h * 0.75) + '" width="' + (n.h * 1.8) + '" height="' + (n.h * 1.5) + '" rx="' + (n.h * 0.3) + '" fill="rgba(245,185,66,.28)" stroke="#F5B942" stroke-width="' + (r * 0.12) + '"/>'; });
+      st.edges.forEach((e, i) => {
+        const a = st.nodes.find(n => n.t === e.a), b = st.nodes.find(n => n.t === e.b); if (!a || !b) return;
+        h += '<line x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '" stroke="#4338CA" stroke-width="' + (r * 0.35) + '" stroke-dasharray="' + r + ' ' + (r * 0.5) + '" opacity=".8"/>';
+        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        h += '<g data-e="' + i + '"><rect x="' + (mx - r * 1.9) + '" y="' + (my - r * 0.85) + '" width="' + (r * 3.8) + '" height="' + (r * 1.7) + '" rx="' + (r * 0.5) + '" fill="#4338CA"/><text x="' + mx + '" y="' + (my + r * 0.45) + '" text-anchor="middle" font-size="' + (r * 1.15) + '" font-weight="700" fill="#fff" font-family="system-ui">' + esc(e.v === '' ? '?' : e.v) + '</text></g>';
+      });
+      st.nodes.forEach(n => {
+        const on = st.sel === n.t, term = n.t === $('#t-f', el).value || n.t === $('#t-to', el).value;
+        h += '<g data-n="' + esc(n.t) + '"><circle cx="' + n.x + '" cy="' + n.y + '" r="' + (r * 1.15) + '" fill="' + (on ? '#F5B942' : term ? '#4338CA' : '#1C1B22') + '" stroke="#fff" stroke-width="' + (r * 0.25) + '"/><text x="' + n.x + '" y="' + (n.y + r * 0.45) + '" text-anchor="middle" font-size="' + (r * 1.25) + '" font-weight="800" fill="#fff" font-family="system-ui">' + esc(n.t) + '</text></g>';
+      });
+      svg.innerHTML = h;
+      // القوائم
+      const opts = (sel) => st.nodes.map(n => '<option' + (n.t === sel ? ' selected' : '') + '>' + esc(n.t) + '</option>').join('');
+      const f0 = $('#t-f', el).value || (st.nodes.find(n => n.t === 'A') || st.nodes[0] || {}).t, t0 = $('#t-to', el).value || (st.nodes.find(n => n.t === 'B') || st.nodes[st.nodes.length - 1] || {}).t;
+      $('#t-f', el).innerHTML = opts(f0); $('#t-to', el).innerHTML = opts(t0);
+      $('#t-n', el).textContent = st.edges.length;
+      const u = st.kind === 'C' ? 'µF' : 'Ω';
+      $('#t-list', el).innerHTML = st.edges.map((e, i) => '<div class="item" style="padding:8px 12px"><span class="ico p" style="width:38px;height:38px">' + (st.kind === 'C' ? 'C' : 'R') + (i + 1) + '</span><span class="tx"><span class="tt ltr" style="text-align:right">' + esc(e.a) + ' ⟷ ' + esc(e.b) + '</span></span><input data-ev="' + i + '" value="' + esc(e.v) + '" inputmode="decimal" placeholder="القيمة" style="width:78px;height:42px;border-radius:11px;border:1.5px solid ' + (e.v === '' ? 'var(--bad)' : 'var(--line)') + ';background:var(--soft);text-align:center;font-size:16px"><span class="muted" style="font-size:13px">' + u + '</span><button class="iconbtn" style="width:36px;height:36px" data-ed="' + i + '" aria-label="حذف">' + IC.x + '</button></div>').join('') || '<div class="empty" style="padding:16px">لسه مفيش عناصر. دوس على نقطتين في الصورة.</div>';
+      $$('[data-ev]', el).forEach(i => i.oninput = () => { st.edges[Number(i.dataset.ev)].v = i.value.trim(); i.style.borderColor = i.value.trim() ? '' : 'var(--bad)'; drawSvgOnly(); check(); });
+      $$('[data-ed]', el).forEach(b => b.onclick = () => { st.edges.splice(Number(b.dataset.ed), 1); draw(); });
+      check();
+    };
+    const drawSvgOnly = () => { const keep = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.ev : null; const list = $('#t-list', el); const html = list.innerHTML; draw(); if (keep != null) { const i = $('[data-ev="' + keep + '"]', el); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } } };
+    const check = () => { $('#t-go', el).disabled = !(st.edges.length && st.edges.every(e => Number(e.v) > 0) && $('#t-f', el).value && $('#t-to', el).value && $('#t-f', el).value !== $('#t-to', el).value); };
+    const askValue = (e) => {
+      const a = st.nodes.find(n => n.t === e.a), b = st.nodes.find(n => n.t === e.b);
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      const used = new Set(st.edges.filter(x => x !== e).map(x => x.src));
+      const cands = st.nums.map((n, i) => ({ n, i, d: Math.hypot(n.x - mx, n.y - my) + (used.has(i) ? 1e5 : 0) })).sort((x, y) => x.d - y.d).slice(0, 6);
+      const box = $('#t-val', el); box.classList.remove('hidden');
+      box.innerHTML = '<div style="width:100%;font-size:13px;font-weight:700">قيمة ' + (st.kind === 'C' ? 'المكثف' : 'المقاومة') + ' بين ' + esc(e.a) + ' و ' + esc(e.b) + ':</div>' + cands.map(c => '<button class="sym" data-c="' + c.i + '">' + esc(c.n.t) + '</button>').join('') + '<input id="t-vi" inputmode="decimal" placeholder="اكتبها" style="width:90px;height:44px;border-radius:12px;border:1.5px solid var(--line);background:var(--soft);text-align:center;font-size:17px;direction:ltr"><button class="sym" id="t-vok" style="font-family:inherit;font-size:14px;background:var(--ac);color:var(--acink)">تمام</button>';
+      const done = (v) => { e.v = String(v); box.classList.add('hidden'); draw(); };
+      $$('[data-c]', box).forEach(b => b.onclick = () => { e.src = Number(b.dataset.c); done(st.nums[e.src].t); });
+      $('#t-vok', box).onclick = () => done($('#t-vi', box).value.trim());
+      $('#t-vi', box).onkeydown = (ev) => { if (ev.key === 'Enter') done($('#t-vi', box).value.trim()); };
+      if (!cands.length) setTimeout(() => $('#t-vi', box).focus(), 50);
+    };
+    const toImg = (ev) => { const r = img.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * img.naturalWidth, (ev.clientY - r.top) / r.height * img.naturalHeight]; };
+    $('#t-box', el).addEventListener('click', (ev) => {
+      if (!img.naturalWidth) return;
+      const eg = ev.target.closest && ev.target.closest('[data-e]');
+      if (eg) { const e = st.edges[Number(eg.dataset.e)]; if (st.del) { st.edges.splice(Number(eg.dataset.e), 1); draw(); } else askValue(e); return; }
+      const [x, y] = toImg(ev), r = R();
+      const hit = st.nodes.find(n => Math.hypot(n.x - x, n.y - y) < r * 1.8);
+      if (st.del) { if (hit) { st.nodes = st.nodes.filter(n => n !== hit); st.edges = st.edges.filter(e => e.a !== hit.t && e.b !== hit.t); draw(); } return; }
+      if (hit) {
+        if (st.sel && st.sel !== hit.t) {
+          const e = { a: st.sel, b: hit.t, v: '' }; st.edges.push(e); st.sel = null; draw(); askValue(e);
+          help('كمّل: دوس على نقطتين لكل ' + (st.kind === 'C' ? 'مكثف' : 'مقاومة') + ' تانية. لما تخلّص اختار الطرفين تحت ودوس احسب.');
+        } else { st.sel = st.sel === hit.t ? null : hit.t; draw(); if (st.sel) help('اختارت ' + st.sel + '. دوس على النقطة التانية اللي ' + (st.kind === 'C' ? 'المكثف' : 'المقاومة') + ' متوصلة بيها.'); }
+        return;
+      }
+      // نقطة جديدة
+      const t = nextLetter(); st.nodes.push({ t, x, y }); st.sel = null; draw();
+      help('زوّدت النقطة ' + t + '. دوس عليها مرتين عشان تشيلها في وضع الحذف، أو كمّل.');
+    });
+    $$('[data-k]', el).forEach(b => b.onclick = () => { st.kind = b.dataset.k; $$('[data-k]', el).forEach(x => x.classList.toggle('on', x === b)); draw(); });
+    $('#t-del', el).onclick = () => { st.del = !st.del; $('#t-del', el).classList.toggle('on', st.del); help(st.del ? 'وضع الحذف: دوس على أي نقطة أو قيمة عشان تشيلها.' : 'دوس على نقطتين عشان تحط عنصر بينهم.'); };
+    const setZoom = (z) => { st.zoom = Math.max(1, Math.min(4, z)); $('#t-box', el).style.width = (st.zoom * 100) + '%'; };
+    $('#t-zi', el).onclick = () => setZoom(st.zoom * 1.5); $('#t-zo', el).onclick = () => setZoom(st.zoom / 1.5);
+    $('#t-f', el).onchange = () => { draw(); }; $('#t-to', el).onchange = () => { draw(); };
+    const build = () => ({ kind: st.kind, from: $('#t-f', el).value, to: $('#t-to', el).value, V: null, items: st.edges.map((e, i) => ({ a: e.a, b: e.b, v: Number(String(e.v).replace(',', '.')), name: (st.kind === 'C' ? 'C' : 'R') + (i + 1) })) });
+    $('#t-go', el).onclick = () => go('solution', { circuit: build() });
+    $('#t-ed', el).onclick = () => { const c = build(); c.items = c.items.map(it => Object.assign({}, it, { v: isFinite(it.v) && it.v > 0 ? it.v : '' })); if (!c.items.length) c.items = [{ a: 'A', b: 'B', v: '' }]; go('circuit', { c }); };
+    img.onload = async () => {
+      draw();
+      const L = showLoading('بقرا حروف النقط والأرقام…');
+      try {
+        const cv = document.createElement('canvas'); cv.width = img.naturalWidth; cv.height = img.naturalHeight; cv.getContext('2d').drawImage(img, 0, 0);
+        const lab = await OCR.readLabels(cv, L.progress);
+        L.close();
+        lab.letters.forEach(l => { if (!st.nodes.some(n => n.t === l.t)) st.nodes.push({ t: l.t, x: l.x, y: l.y, auto: true }); });
+        st.nums = lab.numbers;
+        draw();
+        help((lab.letters.length ? 'لقيت النقط: <b class="ltr">' + lab.letters.map(l => l.t).join(' ، ') + '</b>' : 'ماقدرتش أقرا حروف النقط') + (lab.numbers.length ? ' والقيم (متعلّمة بالأصفر): <b class="ltr">' + lab.numbers.map(n => n.t).join(' ، ') + '</b>' : '') +
+          '.<br>١) لو في نقطة ناقصة دوس مكانها في الصورة. ٢) دوس على نقطتين عشان تحط ' + (st.kind === 'C' ? 'مكثف' : 'مقاومة') + ' بينهم واختار قيمتها. ٣) اختار الطرفين ودوس احسب.');
+      } catch (e) { L.close(); console.error(e); help('دوس على الصورة عشان تحط النقط، وبعدين دوس على كل نقطتين بينهم عنصر.'); }
+    };
+    img.src = traceImg;
   };
 
   /* ================= الرسم البياني ================= */
@@ -564,18 +671,18 @@
   };
 
   /* ================= الكاميرا ================= */
-  function pickImage() { const f = $('#filepick'); f.value = ''; f.onchange = () => { const file = f.files && f.files[0]; if (!file) return; const r = new FileReader(); r.onload = () => go('crop', { src: r.result, full: true }); r.readAsDataURL(file); }; f.click(); }
-  views.camera = (el) => {
+  function pickImage(target) { const f = $('#filepick'); f.value = ''; f.onchange = () => { const file = f.files && f.files[0]; if (!file) return; const r = new FileReader(); r.onload = () => go('crop', { src: r.result, full: true, target: typeof target === 'string' ? target : null }); r.readAsDataURL(file); }; f.click(); }
+  views.camera = (el, cp) => {
     let stream = null, track = null, torch = false;
     el.innerHTML = `<div id="camwrap"><video id="cv" playsinline autoplay muted></video>
       <div class="camtop"><button class="iconbtn" data-back aria-label="قفل">${IC.x}</button><button class="iconbtn hidden" id="c-fl" aria-label="الفلاش">${IC.flash}</button></div>
-      <div class="guide" id="c-g"><span>خلي المسألة جوّه الإطار</span></div>
+      <div class="guide" id="c-g"><span>${cp.target === 'circuit' ? 'خلي الدائرة كلها جوّه الإطار' : 'خلي المسألة جوّه الإطار'}</span></div>
       <div class="hsl"><span>سطر</span><input type="range" id="c-h" min="12" max="55" value="22" aria-label="ارتفاع الإطار"><span>صفحة</span></div>
       <div class="camctl"><button class="iconbtn" id="c-gal" aria-label="المعرض">${IC.img}</button><button class="shutter" id="c-sh" aria-label="التقاط"></button><button class="iconbtn" id="c-kb" aria-label="اكتب">${IC.kbd}</button></div></div>`;
     const video = $('#cv', el), guide = $('#c-g', el);
     $('#c-h', el).oninput = (e) => { const h = Number(e.target.value); guide.style.height = h + '%'; guide.style.top = (50 - h / 2 - 6) + '%'; };
-    $('#c-gal', el).onclick = pickImage;
-    $('#c-kb', el).onclick = () => go('input', {}, true);
+    $('#c-gal', el).onclick = () => pickImage(cp.target);
+    $('#c-kb', el).onclick = () => go(cp.target === 'circuit' ? 'circuit' : 'input', {}, true);
     const start = async () => {
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
@@ -588,7 +695,7 @@
       }
     };
     $('#c-sh', el).onclick = () => {
-      if (!video.videoWidth) return pickImage();
+      if (!video.videoWidth) return pickImage(cp.target);
       const vw = video.videoWidth, vh = video.videoHeight;
       const r = video.getBoundingClientRect(), g = guide.getBoundingClientRect();
       const sc = Math.max(r.width / vw, r.height / vh);
@@ -600,19 +707,19 @@
       const c = document.createElement('canvas'); c.width = Math.round(x1 - x0); c.height = Math.round(y1 - y0);
       c.getContext('2d').drawImage(video, x0, y0, x1 - x0, y1 - y0, 0, 0, c.width, c.height);
       const inner = { x: padX / sc / c.width, y: padY / sc / c.height };
-      go('crop', { src: c.toDataURL('image/jpeg', 0.92), inner }, true);
+      go('crop', { src: c.toDataURL('image/jpeg', 0.92), inner, target: cp.target }, true);
     };
     start();
     return () => { if (stream) stream.getTracks().forEach(t => t.stop()); };
   };
 
-  let cropImg = null;
+  let cropImg = null, traceImg = null;
   views.crop = (el, p) => {
     if (!p.src) return go('home', {}, true);
-    el.innerHTML = top('حدد المسألة', '<button class="iconbtn" id="c-ok" aria-label="موافق" style="background:var(--ac);color:var(--acink);border-color:var(--ac)">' + IC.check + '</button>') + `<div class="pad"><p class="note" style="margin-top:0">اسحب الأركان عشان المعادلة بس تبقى جوّه المربع. مسألة واحدة في المرة بتطلع أدق.</p>
+    el.innerHTML = top('حدد المسألة', '<button class="iconbtn" id="c-ok" aria-label="موافق" style="background:var(--ac);color:var(--acink);border-color:var(--ac)">' + IC.check + '</button>') + `<div class="pad"><p class="note" style="margin-top:0">${p.target === 'circuit' ? 'اسحب الأركان عشان الدائرة كلها بحروفها وأرقامها تبقى جوّه المربع.' : 'اسحب الأركان عشان المعادلة بس تبقى جوّه المربع. مسألة واحدة في المرة بتطلع أدق.'}</p>
       <div class="cropwrap"><div class="cropbox" id="cb"><img id="ci" alt="الصورة الملتقطة"><div class="crect" id="cr"></div><div class="hdl" data-h="0"></div><div class="hdl" data-h="1"></div><div class="hdl" data-h="2"></div><div class="hdl" data-h="3"></div></div></div>
       <p class="note">الكاميرا بتقرا المعادلات والأرقام والرموز. الرسومات زي الدوائر الكهربية والأشكال الهندسية لسه مش بتتقري — اكتب أرقامها في الأدوات المناسبة.</p>
-      <div class="actbar"><button class="primary" id="c-read">${IC.check} موافق — اقرا المسألة</button>
+      <div class="actbar"><button class="primary" id="c-read">${IC.check} ${p.target === 'circuit' ? 'موافق — اقرا الدائرة' : 'موافق — اقرا المسألة'}</button>
       <div class="grid2" style="margin-top:8px"><button class="secondary" id="c-rot">⟳ لف الصورة</button><button class="secondary" id="c-again">${IC.cam} صوّر تاني</button></div></div></div>`;
     const img = $('#ci', el), box = $('#cb', el), rect = $('#cr', el);
     let R = p.inner ? { x0: p.inner.x * 0.6, y0: p.inner.y * 0.6, x1: 1 - p.inner.x * 0.6, y1: 1 - p.inner.y * 0.6 } : (p.full ? { x0: 0.04, y0: 0.2, x1: 0.96, y1: 0.8 } : { x0: 0.02, y0: 0.05, x1: 0.98, y1: 0.95 });
@@ -644,12 +751,13 @@
       const ctx = c.getContext('2d'); ctx.translate(c.width / 2, c.height / 2); ctx.rotate(Math.PI / 2); ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
       src = c.toDataURL('image/jpeg', 0.92); R = { x0: 0.04, y0: 0.04, x1: 0.96, y1: 0.96 }; img.src = src;
     };
-    $('#c-again', el).onclick = () => go('camera', {}, true);
+    $('#c-again', el).onclick = () => go('camera', { target: p.target }, true);
     $('#c-ok', el).onclick = () => $('#c-read', el).click();
     $('#c-read', el).onclick = async () => {
       const W = img.naturalWidth, H = img.naturalHeight;
       const c = document.createElement('canvas'); c.width = Math.max(1, Math.round((R.x1 - R.x0) * W)); c.height = Math.max(1, Math.round((R.y1 - R.y0) * H));
       c.getContext('2d').drawImage(img, R.x0 * W, R.y0 * H, c.width, c.height, 0, 0, c.width, c.height);
+      if (p.target === 'circuit') { traceImg = c.toDataURL('image/jpeg', 0.92); go('ctrace', {}, true); return; }
       const L = showLoading('بقرا المسألة…');
       try {
         const r = await OCR.readImage(c, L.progress);
@@ -675,7 +783,8 @@
       ${p.word ? `<div class="tips" style="margin-top:0;margin-bottom:12px"><h3>${IC.bulb} دي مسألة كلامية${topic ? ' عن ' + esc(topic.label.replace(/^(أداة|قوانين|قسم) /, '')) : ''}</h3>
         <div style="font-size:14px">حلّال بيقرا المعادلات والأرقام من الصورة، لكن مش بيفهم الكلام والرسومات (زي الدوائر والأشكال) من غير نت. ${topic ? 'افتح الأداة المناسبة واكتب فيها الأرقام دي:' : 'اكتب المعادلة بنفسك، أو اختار القانون المناسب من الفيزياء أو الكيمياء.'}</div>
         ${p.numbers && p.numbers.length ? '<div class="chips ltr" style="margin-top:8px">' + p.numbers.map(n => '<span class="chip">' + esc(n) + '</span>').join('') + '</div>' : ''}
-        ${topic ? '<button class="primary" id="r-topic" style="margin-top:10px">افتح ' + esc(topic.label) + '</button>' : ''}
+        ${topic && topic.view === 'circuit' && cropImg ? '<button class="primary" id="r-trace" style="margin-top:10px">' + IC.cam + ' اقرا الدائرة من الصورة دي</button>' : ''}
+        ${topic ? '<button class="' + (topic.view === 'circuit' && cropImg ? 'secondary' : 'primary') + '" id="r-topic" style="margin-top:10px">افتح ' + esc(topic.label) + '</button>' : ''}
         <details style="margin-top:10px"><summary style="cursor:pointer;font-size:13px;font-weight:700">النص اللي اتقرا من الصورة</summary><div class="ltr" style="white-space:pre-wrap;font-size:13px;margin-top:6px;text-align:left">${esc(p.free || '')}</div></details></div>` : ''}
       <div class="card" style="font-size:14px;color:var(--ink2)" id="r-msg"></div>
       <div class="editor"><textarea id="r-t" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="النص المقروء" placeholder="${p.word ? 'لو فيه معادلة في المسألة اكتبها هنا' : ''}"></textarea><div class="preview ltr" id="r-pv"></div></div>
@@ -695,6 +804,7 @@
     $('#r-again', el).onclick = () => go(p.from === 'draw' ? 'draw' : 'camera', {}, true);
     $('#r-kb', el).onclick = () => go('input', { text: ta.value });
     const tb = $('#r-topic', el); if (tb) tb.onclick = () => go(topic.view, topic.params || {});
+    const tr = $('#r-trace', el); if (tr) tr.onclick = () => { traceImg = cropImg; go('ctrace', { kind: topic.params && topic.params.c ? 'C' : 'R' }); };
   };
 
   /* ================= الكتابة بخط اليد ================= */
